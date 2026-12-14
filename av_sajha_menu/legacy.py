@@ -20,21 +20,37 @@ EDGES = (
     ("Super Sub Category", "item_category", "item_category", "Item Category"),
     ("Item Category", "items", "item_code", "Item"),
 )
-TITLE_FIELDS = ("category_name", "sub_category", "ssc_name", "item_category", "item_name")
+TITLE_FIELDS = (
+    "category_name",
+    "sub_category",
+    "ssc_name",
+    "item_category",
+    "item_name",
+)
 
 
 def verify_legacy_schema():
     if "sajha_menu" not in frappe.get_installed_apps():
         frappe.throw(_("Install Sajha Menu before previewing its hierarchy."))
     if not frappe.get_meta("Category").has_field("company"):
-        frappe.throw(_("Legacy Category has no company field. Verify the deployed Sajha Menu schema."))
+        frappe.throw(
+            _(
+                "Legacy Category has no company field. Verify the deployed Sajha Menu schema."
+            )
+        )
     for doctype, table_field, link_field, target in EDGES:
         table = frappe.get_meta(doctype).get_field(table_field)
-        link = frappe.get_meta(table.options).get_field(link_field) if table and table.fieldtype == "Table" else None
+        link = (
+            frappe.get_meta(table.options).get_field(link_field)
+            if table and table.fieldtype == "Table"
+            else None
+        )
         if not link or link.fieldtype != "Link" or link.options != target:
-            frappe.throw(_("Unexpected legacy mapping {0}.{1}.{2} to {3}.").format(
-                doctype, table_field, link_field, target
-            ))
+            frappe.throw(
+                _("Unexpected legacy mapping {0}.{1}.{2} to {3}.").format(
+                    doctype, table_field, link_field, target
+                )
+            )
 
 
 def path_key(parent, row):
@@ -51,7 +67,11 @@ def display(row, master):
         value = row.get(source_field) if row else None
         if value is None:
             value = master.get(source_field)
-        result[local_field] = default if value is None else (value if local_field == "image" else cint(value))
+        result[local_field] = (
+            default
+            if value is None
+            else (value if local_field == "image" else cint(value))
+        )
     return result
 
 
@@ -71,35 +91,62 @@ def collect(company):
         title = (master.get(TITLE_FIELDS[depth]) or master.get_title() or name).strip()
         identity = sibling_key(company, parent_key, title)
         if identity in sibling_keys:
-            issues.append(_("Duplicate sibling display name at {0}.").format(description))
+            issues.append(
+                _("Duplicate sibling display name at {0}.").format(description)
+            )
             return
         sibling_keys.add(identity)
         key = path_key(parent_key, row.name if row else name)
-        entries.append({
-            "legacy_doctype": doctype, "legacy_path": key, "parent_key": parent_key, "legacy_master": name, "node_title": title,
-            "item": name if doctype == "Item" else None, "sort_order": order, **display(row, master),
-        })
+        entries.append(
+            {
+                "legacy_doctype": doctype,
+                "legacy_path": key,
+                "parent_key": parent_key,
+                "legacy_master": name,
+                "node_title": title,
+                "item": name if doctype == "Item" else None,
+                "sort_order": order,
+                **display(row, master),
+            }
+        )
         if depth < len(EDGES):
-            _, table_field, link_field, target = EDGES[depth]
+            _source, table_field, link_field, target = EDGES[depth]
             for child_order, child in enumerate(master.get(table_field) or [], 1):
-                visit(target, child.get(link_field), key, child, child_order, depth + 1,
-                      f"{description} / {child.get(link_field) or child.name}")
+                visit(
+                    target,
+                    child.get(link_field),
+                    key,
+                    child,
+                    child_order,
+                    depth + 1,
+                    f"{description} / {child.get(link_field) or child.name}",
+                )
 
     category_meta = frappe.get_meta("Category")
     order_by = "idx asc, name asc" if category_meta.has_field("idx") else "name asc"
-    categories = frappe.get_list("Category", filters={"company": company}, pluck="name",
-                                 order_by=order_by, limit_page_length=0)
+    categories = frappe.get_list(
+        "Category",
+        filters={"company": company},
+        pluck="name",
+        order_by=order_by,
+        limit_page_length=0,
+    )
     for order, name in enumerate(categories, 1):
         visit("Category", name, None, None, order, 0, name)
 
     unscoped = []
-    for doctype, _, _, _ in EDGES[1:]:
+    for doctype, *_edge in EDGES[1:]:
         if not frappe.get_meta(doctype).has_field("company"):
             unscoped.append(doctype)
             continue
-        names = frappe.get_list(doctype, filters={"company": company}, pluck="name", limit_page_length=0)
-        issues.extend(_("Unreferenced {0}: {1}.").format(doctype, name)
-                      for name in names if (doctype, name) not in seen)
+        names = frappe.get_list(
+            doctype, filters={"company": company}, pluck="name", limit_page_length=0
+        )
+        issues.extend(
+            _("Unreferenced {0}: {1}.").format(doctype, name)
+            for name in names
+            if (doctype, name) not in seen
+        )
     return entries, issues, unscoped
 
 
@@ -115,9 +162,22 @@ def import_hierarchy(company, apply=0, preview_token=None):
     verify_legacy_schema()
     entries, issues, unscoped = collect(company)
     rows = frappe.get_list(
-        NODE, filters={"company": company}, limit_page_length=0,
-        fields=["name", "level", "parent_menu_hierarchy_node", "sibling_key", "legacy_path", "legacy_doctype", "legacy_master",
-                "node_title", "item", "sort_order", *DISPLAY_FIELDS],
+        NODE,
+        filters={"company": company},
+        limit_page_length=0,
+        fields=[
+            "name",
+            "level",
+            "parent_menu_hierarchy_node",
+            "sibling_key",
+            "legacy_path",
+            "legacy_doctype",
+            "legacy_master",
+            "node_title",
+            "item",
+            "sort_order",
+            *DISPLAY_FIELDS,
+        ],
     )
     roots = [row.name for row in rows if row.level == "Company"]
     root = roots[0] if roots else None
@@ -125,49 +185,85 @@ def import_hierarchy(company, apply=0, preview_token=None):
     for row in rows:
         if row.legacy_path:
             if row.legacy_path in by_key:
-                issues.append(_("Duplicate imported path for node {0}.").format(row.name))
+                issues.append(
+                    _("Duplicate imported path for node {0}.").format(row.name)
+                )
             by_key[row.legacy_path] = row
     proposed_keys = {entry["legacy_path"] for entry in entries}
-    issues.extend(_("Legacy path no longer exists for node {0}.").format(row.name)
-                  for key, row in by_key.items() if key not in proposed_keys)
+    issues.extend(
+        _("Legacy path no longer exists for node {0}.").format(row.name)
+        for key, row in by_key.items()
+        if key not in proposed_keys
+    )
 
     pending = []
     for entry in entries:
         key = entry["legacy_path"]
         parent_key = entry["parent_key"]
         parent_row = by_key.get(parent_key)
-        parent_name = parent_row.name if parent_row else (root if not parent_key else None)
+        parent_name = (
+            parent_row.name if parent_row else (root if not parent_key else None)
+        )
         existing = by_key.get(key)
         if existing:
             changed = [
-                field for field in ("legacy_doctype", "legacy_master", "node_title", "item", "sort_order", *DISPLAY_FIELDS)
+                field
+                for field in (
+                    "legacy_doctype",
+                    "legacy_master",
+                    "node_title",
+                    "item",
+                    "sort_order",
+                    *DISPLAY_FIELDS,
+                )
                 if (existing.get(field) or "") != (entry.get(field) or "")
             ]
             if parent_name != existing.parent_menu_hierarchy_node:
                 changed.append("parent")
             if changed:
-                issues.append(_("Review drift on node {0} ({1}).").format(existing.name, ", ".join(changed)))
-        elif parent_name and sibling_key(company, parent_name, entry["node_title"]) in by_sibling:
-            issues.append(_("Existing local sibling matches {0}.").format(entry["node_title"]))
+                issues.append(
+                    _("Review drift on node {0} ({1}).").format(
+                        existing.name, ", ".join(changed)
+                    )
+                )
+        elif (
+            parent_name
+            and sibling_key(company, parent_name, entry["node_title"]) in by_sibling
+        ):
+            issues.append(
+                _("Existing local sibling matches {0}.").format(entry["node_title"])
+            )
         else:
             pending.append(entry)
     token = sha256(dumps([company, entries], sort_keys=True).encode()).hexdigest()
-    result = {"preview_token": token, "matched": len(entries) - len(pending), "pending": len(pending), "issues": issues,
-              "unscoped_masters": unscoped, "created": 0}
+    result = {
+        "preview_token": token,
+        "matched": len(entries) - len(pending),
+        "pending": len(pending),
+        "issues": issues,
+        "unscoped_masters": unscoped,
+        "created": 0,
+    }
     if not cint(apply) or issues or not pending:
         return result
     if token != preview_token:
-        frappe.throw(_("The legacy hierarchy changed. Preview it again before importing."))
+        frappe.throw(
+            _("The legacy hierarchy changed. Preview it again before importing.")
+        )
 
     root = root or create_root(company)
     names = {key: row.name for key, row in by_key.items()}
     for entry in pending:
         data = dict(entry)
         parent_key = data.pop("parent_key")
-        node = frappe.get_doc({
-            **data, "doctype": NODE, "company": company,
-            "parent_menu_hierarchy_node": names[parent_key] if parent_key else root,
-        })
+        node = frappe.get_doc(
+            {
+                **data,
+                "doctype": NODE,
+                "company": company,
+                "parent_menu_hierarchy_node": names[parent_key] if parent_key else root,
+            }
+        )
         node.flags.legacy_import = True
         node.insert()
         names[node.legacy_path] = node.name

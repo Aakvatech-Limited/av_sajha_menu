@@ -6,7 +6,14 @@ from frappe.utils import cint
 from frappe.utils.nestedset import NestedSet
 
 NODE = "Menu Hierarchy Node"
-LEVELS = ("Company", "Category", "Sub Category", "Super Sub Category", "Item Category", "Item")
+LEVELS = (
+    "Company",
+    "Category",
+    "Sub Category",
+    "Super Sub Category",
+    "Item Category",
+    "Item",
+)
 DISPLAY_FIELDS = ("image", "show_on_menu", "show_on_mobile")
 
 
@@ -22,7 +29,9 @@ def check_company(company):
 
 
 def sibling_key(company, parent, label):
-    return sha256(frappe.as_json([company, parent or "", label.strip().casefold()]).encode()).hexdigest()
+    return sha256(
+        frappe.as_json([company, parent or "", label.strip().casefold()]).encode()
+    ).hexdigest()
 
 
 class MenuHierarchyNode(NestedSet):
@@ -42,7 +51,11 @@ class MenuHierarchyNode(NestedSet):
         previous = None
         if not self.is_new():
             previous = self.get_doc_before_save()
-            self.lft, self.rgt, self.old_parent = previous.lft, previous.rgt, previous.old_parent
+            self.lft, self.rgt, self.old_parent = (
+                previous.lft,
+                previous.rgt,
+                previous.old_parent,
+            )
             if previous.company != self.company:
                 frappe.throw(_("The company cannot change."))
         else:
@@ -50,7 +63,9 @@ class MenuHierarchyNode(NestedSet):
 
         level_index = 0
         if self.parent_menu_hierarchy_node:
-            parent = frappe.get_doc(NODE, self.parent_menu_hierarchy_node, for_update=True)
+            parent = frappe.get_doc(
+                NODE, self.parent_menu_hierarchy_node, for_update=True
+            )
             parent.check_permission("read")
             if parent.company != self.company:
                 frappe.throw(_("Select a parent in the same company."))
@@ -64,7 +79,11 @@ class MenuHierarchyNode(NestedSet):
 
         level = LEVELS[level_index]
         if previous and previous.level != level:
-            frappe.throw(_("Move this node under a parent at the same level as its current parent."))
+            frappe.throw(
+                _(
+                    "Move this node under a parent at the same level as its current parent."
+                )
+            )
         self.level, self.is_group = level, int(level != "Item")
         self.sort_order = cint(self.sort_order)
         if self.sort_order < 0:
@@ -86,17 +105,31 @@ class MenuHierarchyNode(NestedSet):
             self.legacy_path = None
 
         label = self.company if not level_index else self.node_title
-        self.sibling_key = sibling_key(self.company, self.parent_menu_hierarchy_node, label)
-        existing = frappe.db.get_value(NODE, {"sibling_key": self.sibling_key}, "name", for_update=True)
+        self.sibling_key = sibling_key(
+            self.company, self.parent_menu_hierarchy_node, label
+        )
+        existing = frappe.db.get_value(
+            NODE, {"sibling_key": self.sibling_key}, "name", for_update=True
+        )
         if existing and existing != self.name:
-            frappe.throw(_("A node with this display name already exists under the selected parent."))
+            frappe.throw(
+                _(
+                    "A node with this display name already exists under the selected parent."
+                )
+            )
 
     def on_trash(self):
         lock_tree()
         check_company(self.company)
         current = frappe.get_doc(NODE, self.name, for_update=True)
-        if frappe.db.get_value(NODE, {self.nsm_parent_field: self.name}, "name", for_update=True):
+        if frappe.db.get_value(
+            NODE, {self.nsm_parent_field: self.name}, "name", for_update=True
+        ):
             frappe.throw(_("Remove or move this node's children first."))
-        self.lft, self.rgt, self.old_parent = current.lft, current.rgt, current.old_parent
+        self.lft, self.rgt, self.old_parent = (
+            current.lft,
+            current.rgt,
+            current.old_parent,
+        )
         self.set(self.nsm_parent_field, current.get(self.nsm_parent_field))
         super().on_trash()

@@ -17,10 +17,15 @@ class TestMenuHierarchyNode(FrappeTestCase):
         self.tag = uuid4().hex[:8]
 
     def add_node(self, parent, label, order=0):
-        return frappe.get_doc({
-            "doctype": NODE, "company": self.company,
-            "parent_menu_hierarchy_node": parent, "sort_order": order, "node_title": label,
-        }).insert()
+        return frappe.get_doc(
+            {
+                "doctype": NODE,
+                "company": self.company,
+                "parent_menu_hierarchy_node": parent,
+                "sort_order": order,
+                "node_title": label,
+            }
+        ).insert()
 
     def test_duplicate_sibling_names_are_rejected_after_normalization(self):
         self.add_node(self.root, f"Food {self.tag}")
