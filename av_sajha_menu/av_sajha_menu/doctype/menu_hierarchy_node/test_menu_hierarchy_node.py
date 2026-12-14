@@ -1,6 +1,7 @@
 from uuid import uuid4
 
 import frappe
+from frappe.desk.treeview import get_all_nodes
 from frappe.tests.utils import FrappeTestCase
 
 from av_sajha_menu.hierarchy import children, create_root, duplicate, reorder
@@ -54,3 +55,22 @@ class TestMenuHierarchyNode(FrappeTestCase):
         self.assertLess(visible.index(second), visible.index(first))
         with self.assertRaises(frappe.ValidationError):
             frappe.delete_doc(NODE, first.name)
+
+    def test_expand_all_with_company_filter(self):
+        category = self.add_node(self.root, f"Food {self.tag}")
+        branch = self.add_node(category.name, f"Hot {self.tag}")
+
+        result = get_all_nodes(
+            doctype=NODE,
+            label=self.company,
+            parent="Companies",
+            tree_method="av_sajha_menu.hierarchy.children",
+            company=self.company,
+            is_root=True,
+        )
+        expanded = {
+            row["parent"]: {node["value"] for node in row["data"]} for row in result
+        }
+        self.assertEqual(expanded[self.company], {self.root})
+        self.assertIn(category.name, expanded[self.root])
+        self.assertIn(branch.name, expanded[category.name])

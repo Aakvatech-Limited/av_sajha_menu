@@ -11,7 +11,7 @@ from av_sajha_menu.av_sajha_menu.doctype.menu_hierarchy_node.menu_hierarchy_node
 
 
 @frappe.whitelist()
-def children(parent=None, company=None, **kwargs):
+def children(doctype=NODE, parent=None, company=None, **kwargs):
     frappe.has_permission(NODE, "read", throw=True)
     if parent and parent != "Companies":
         doc = frappe.get_doc(NODE, parent)
