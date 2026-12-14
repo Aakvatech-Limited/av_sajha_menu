@@ -1,0 +1,23 @@
+{
+ "name": "Menu Hierarchy by Level",
+ "module": "AV Sajha Menu",
+ "modified": "2026-12-14 12:00:00.000000",
+ "doctype": "Dashboard Chart",
+ "chart_name": "Menu Hierarchy by Level",
+ "chart_type": "Custom",
+ "type": "Bar",
+ "source": "Menu Hierarchy Levels",
+ "document_type": "Menu Hierarchy Node",
+ "is_standard": 1,
+ "is_public": 1,
+ "timeseries": 0,
+ "roles": [
+  {
+   "role": "Stock Manager"
+  },
+  {
+   "role": "System Manager"
+  }
+ ],
+ "filters_json": "{}"
+}
