@@ -1,0 +1,49 @@
+{
+ "name": "AV Sajha Menu",
+ "module": "AV Sajha Menu",
+ "modified": "2026-12-14 12:00:00.000000",
+ "doctype": "Workspace",
+ "label": "AV Sajha Menu",
+ "title": "AV Sajha Menu",
+ "icon": "folder-normal",
+ "public": 1,
+ "is_hidden": 0,
+ "roles": [
+  {
+   "role": "Stock Manager"
+  },
+  {
+   "role": "System Manager"
+  }
+ ],
+ "shortcuts": [
+  {
+   "label": "Product Hierarchy Tree",
+   "type": "DocType",
+   "link_to": "Menu Hierarchy Node",
+   "doc_view": "Tree"
+  },
+  {
+   "label": "Menu Hierarchy Overview",
+   "type": "Dashboard",
+   "link_to": "Menu Hierarchy Overview"
+  }
+ ],
+ "content": "[{\"id\": \"menu-tree\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Product Hierarchy Tree\", \"col\": 4}}, {\"id\": \"menu-overview\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Menu Hierarchy Overview\", \"col\": 4}}, {\"id\": \"menu-products\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Menu Products\", \"col\": 4}}, {\"id\": \"menu-groups\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Menu Groups\", \"col\": 4}}, {\"id\": \"menu-levels\", \"type\": \"chart\", \"data\": {\"chart_name\": \"Menu Hierarchy by Level\", \"col\": 12}}]",
+ "charts": [
+  {
+   "chart_name": "Menu Hierarchy by Level",
+   "label": "Menu Hierarchy by Level"
+  }
+ ],
+ "number_cards": [
+  {
+   "number_card_name": "Menu Products",
+   "label": "Menu Products"
+  },
+  {
+   "number_card_name": "Menu Groups",
+   "label": "Menu Groups"
+  }
+ ]
+}

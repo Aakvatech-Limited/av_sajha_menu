@@ -1,0 +1,199 @@
+{
+ "doctype": "DocType",
+ "name": "Menu Hierarchy Node",
+ "module": "AV Sajha Menu",
+ "engine": "InnoDB",
+ "autoname": "hash",
+ "is_tree": 1,
+ "nsm_parent_field": "parent_menu_hierarchy_node",
+ "allow_rename": 0,
+ "title_field": "node_title",
+ "show_title_field_in_link": 1,
+ "search_fields": "node_title,item",
+ "field_order": [
+  "company",
+  "parent_menu_hierarchy_node",
+  "node_title",
+  "level",
+  "item",
+  "sort_order",
+  "image",
+  "show_on_menu",
+  "show_on_mobile",
+  "is_group",
+  "lft",
+  "rgt",
+  "old_parent",
+  "sibling_key",
+  "legacy_path",
+  "legacy_doctype",
+  "legacy_master",
+  "legacy_category_type",
+  "legacy_sync_state",
+  "legacy_row"
+ ],
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "parent_menu_hierarchy_node",
+   "fieldtype": "Link",
+   "label": "Parent",
+   "options": "Menu Hierarchy Node"
+  },
+  {
+   "fieldname": "node_title",
+   "fieldtype": "Data",
+   "label": "Display Name",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "level",
+   "fieldtype": "Select",
+   "label": "Level",
+   "options": "Company\nCategory\nSub Category\nSuper Sub Category\nItem Category\nItem",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "item",
+   "fieldtype": "Link",
+   "label": "ERPNext Item",
+   "options": "Item",
+   "depends_on": "eval:doc.level == 'Item' || doc.__islocal"
+  },
+  {
+   "fieldname": "sort_order",
+   "fieldtype": "Int",
+   "label": "Sort Order",
+   "default": "0"
+  },
+  {
+   "fieldname": "image",
+   "fieldtype": "Attach Image",
+   "label": "Image"
+  },
+  {
+   "fieldname": "show_on_menu",
+   "fieldtype": "Check",
+   "label": "Show on Menu",
+   "default": "1"
+  },
+  {
+   "fieldname": "show_on_mobile",
+   "fieldtype": "Check",
+   "label": "Show on Mobile",
+   "default": "1"
+  },
+  {
+   "fieldname": "is_group",
+   "fieldtype": "Check",
+   "label": "Is Group",
+   "hidden": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "lft",
+   "fieldtype": "Int",
+   "label": "Left",
+   "hidden": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "rgt",
+   "fieldtype": "Int",
+   "label": "Right",
+   "hidden": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "old_parent",
+   "fieldtype": "Data",
+   "label": "Previous Parent",
+   "hidden": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "sibling_key",
+   "fieldtype": "Data",
+   "label": "Sibling Key",
+   "hidden": 1,
+   "read_only": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "legacy_path",
+   "fieldtype": "Data",
+   "label": "Legacy Path Key",
+   "hidden": 1,
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "legacy_doctype",
+   "fieldtype": "Link",
+   "options": "DocType",
+   "label": "Legacy DocType",
+   "hidden": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "legacy_master",
+   "fieldtype": "Dynamic Link",
+   "label": "Legacy Master",
+   "read_only": 1,
+   "options": "legacy_doctype"
+  },
+  {
+   "fieldname": "legacy_category_type",
+   "label": "Sajha Menu Category Type",
+   "fieldtype": "Data",
+   "depends_on": "eval:doc.level === 'Category'",
+   "description": "Required for new legacy categories if the site has no default."
+  },
+  {
+   "fieldname": "legacy_sync_state",
+   "label": "Legacy Sync State",
+   "fieldtype": "Long Text",
+   "hidden": 1,
+   "read_only": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "legacy_row",
+   "label": "Legacy Child Row",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "read_only": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "Stock Manager",
+   "read": 1,
+   "create": 1,
+   "write": 1,
+   "delete": 1
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "create": 1,
+   "write": 1,
+   "delete": 1
+  },
+  {
+   "role": "System Manager",
+   "permlevel": 1,
+   "read": 1
+  }
+ ],
+ "modified": "2026-12-14 12:00:00.000000"
+}

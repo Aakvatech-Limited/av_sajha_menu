@@ -1,0 +1,42 @@
+# AV Sajha Menu
+
+The companion app adds a per-company product hierarchy in Frappe Desk. It links ERPNext Items and can preview and import a compatible Sajha Menu hierarchy.
+
+## Install on a test site
+
+Use Frappe and ERPNext v15 and a compatible checkout of the separately supplied `sajha_menu` app. The Frappe Cloud app path is the repository root, where `pyproject.toml` lives. On a v15 bench, add all three app repositories to the bench before installing the companion.
+
+```sh
+bench --site ph01-test.local install-app erpnext
+bench --site ph01-test.local install-app sajha_menu
+bench --site ph01-test.local install-app av_sajha_menu
+bench --site ph01-test.local migrate
+```
+
+Run an install command only for an app absent from the test site. Give the catalog operator **Stock Manager** and **Stock User** and set Company User Permissions for their permitted companies. A **System Manager** with access to the company and legacy records runs the import. The site administrator supplies the dependency checkout and verifies its version and child-table schema before testing import.
+
+## First use
+
+1. In Desk, open **AV Sajha Menu** → **Product Hierarchy Tree**. Choose **Add Company** and select a test company.
+2. Add a Category, Sub Category, Super Sub Category and Item Category in turn. Under Item Category, use **Add Child** to link an existing Item or **Create ERPNext Item** to set stock UOM, default warehouse, item tax template and an optional initial selling price. ERPNext permissions still apply. Open **Item Prices** from a saved product node to maintain its prices in ERPNext.
+3. Move a node by changing its parent on the form. Use **Move Up** or **Move Down** to order siblings, and **Duplicate** to copy a single node to a compatible parent. **Remove** delinks a leaf or removes an empty group. ERPNext Item and Item Price records remain available.
+4. Open **Menu Hierarchy Overview**. Menu Products counts visible product nodes, including separate placements of the same ERPNext Item. Menu Groups counts visible Category through Item Category nodes and excludes company roots. The chart counts visible nodes by current level and offers a Company filter. These are current catalog counts without a date range. Open a card to drill down to the underlying node list.
+
+## Legacy import and reconciliation
+
+On a disposable company, choose **Preview Legacy Import**. Check the configured legacy table and link fields, names, display flags, images, ordering and shared placements against Sajha Menu. The preview identifies missing links, company mismatches, duplicate sibling names, scoped orphan masters and drift on previously imported paths. It reports when a legacy master has no company field for orphan detection. Resolve conflicts at their source and preview again. Apply only after the preview matches the legacy catalog.
+
+The import rechecks its preview and inserts missing paths in one request. Repeating an unchanged import creates zero records. Existing ERPNext Items and prices remain referenced. The import reports drift on existing placements for operator review.
+
+### Publish to Sajha Menu
+
+1. On a disposable site, verify the installed Sajha Menu checkout and its controllers. Verify the four child-table Link mappings and confirm that the storefront reads the legacy ordering and display flags. After these checks, set the site config `av_sajha_menu_legacy_writeback` to `1`. Preview is available before this setting is enabled.
+2. Import the existing menu and open **Preview Legacy Publish**. Publish the first preview to establish a company baseline. Set **Sajha Menu Category Type** on newly created Category nodes when the legacy field requires a value and has no default.
+3. Make tree edits, preview the exact legacy changes, and confirm. Publish creates missing category masters, writes links and ordering through the legacy controllers, reuses existing child rows where possible, and preserves extra child-row values on a move. Removing a branch placement delinks it. Retiring a top-level Category hides it and clears its hierarchy links. Masters, Items and Item Prices remain available.
+4. If a legacy edit conflicts with the last baseline, publish pauses. Review the source change with the catalog owner. Restore the agreed values in Sajha Menu, or select **Review replacing legacy edits with the tree** and confirm the proposed changes. An externally referenced group can be republished only after its shared content is consistent or its changed placement uses a separate master. Import apply is disabled after the first publish for that company. Legacy editing remains possible, and publishes check for drift against the last successful baseline.
+
+Publish checks the preview token again under a transaction lock. Standard legacy saves, deletions and renames share that lock when write-back is enabled. Retry with a fresh preview if the database aborts a concurrent request. A failed permission, invalid legacy field, or controller error aborts the request. Only the reviewed company’s paths are written. The storefront's deployed field mapping and behavior must pass acceptance before rollout.
+
+## Acceptance on a disposable site
+
+Run `bench --site ph01-test.local run-tests --app av_sajha_menu`. Re-run first use after a clean install and after migration from the actual base. The initial target branch is documentation-only, so the upgrade test starts from an existing Frappe/ERPNext/Sajha Menu site that has never installed the companion. Test a restricted operator against two companies, repeat import with unchanged data, then preview after a legacy reorder and a removed child row. Submit two simultaneous creates with the same sibling name and confirm only one saves. Trigger a failure after Item creation and confirm the request rolled back the new Item, price and node. For legacy publishing, check that reorder and move preserve existing row fields, a competing legacy save is detected, a shared master referenced by another company is protected, and a failing controller leaves both hierarchies unchanged. Verify the Workspace, cards and dashboard as the restricted operator.

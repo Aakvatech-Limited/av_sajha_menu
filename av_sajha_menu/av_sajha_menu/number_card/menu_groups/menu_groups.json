@@ -1,0 +1,14 @@
+{
+ "name": "Menu Groups",
+ "module": "AV Sajha Menu",
+ "modified": "2026-12-14 12:00:00.000000",
+ "doctype": "Number Card",
+ "label": "Menu Groups",
+ "type": "Document Type",
+ "document_type": "Menu Hierarchy Node",
+ "function": "Count",
+ "is_standard": 1,
+ "is_public": 1,
+ "show_percentage_stats": 0,
+ "filters_json": "[[\"Menu Hierarchy Node\", \"level\", \"not in\", [\"Company\", \"Item\"], false]]"
+}

@@ -1,0 +1,22 @@
+{
+ "name": "Menu Hierarchy Overview",
+ "module": "AV Sajha Menu",
+ "modified": "2026-12-14 12:00:00.000000",
+ "doctype": "Dashboard",
+ "dashboard_name": "Menu Hierarchy Overview",
+ "is_standard": 1,
+ "charts": [
+  {
+   "chart": "Menu Hierarchy by Level",
+   "width": "Full"
+  }
+ ],
+ "cards": [
+  {
+   "card": "Menu Products"
+  },
+  {
+   "card": "Menu Groups"
+  }
+ ]
+}
