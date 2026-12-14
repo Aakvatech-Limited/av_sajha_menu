@@ -96,13 +96,17 @@ class MenuHierarchyNode(NestedSet):
             frappe.throw(_("Only product nodes can link an Item."))
 
         if previous:
+            self.legacy_sync_state = previous.legacy_sync_state
             self.legacy_doctype = previous.legacy_doctype
             self.legacy_master = previous.legacy_master
             self.legacy_path = previous.legacy_path
+            self.legacy_row = previous.legacy_row
         elif not self.flags.legacy_import:
+            self.legacy_sync_state = None
             self.legacy_doctype = None
             self.legacy_master = None
             self.legacy_path = None
+            self.legacy_row = None
 
         label = self.company if not level_index else self.node_title
         self.sibling_key = sibling_key(

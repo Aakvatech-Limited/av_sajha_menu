@@ -27,7 +27,10 @@
   "sibling_key",
   "legacy_path",
   "legacy_doctype",
-  "legacy_master"
+  "legacy_master",
+  "legacy_category_type",
+  "legacy_sync_state",
+  "legacy_row"
  ],
  "fields": [
   {
@@ -147,6 +150,28 @@
    "label": "Legacy Master",
    "read_only": 1,
    "options": "legacy_doctype"
+  },
+  {
+   "fieldname": "legacy_category_type",
+   "label": "Sajha Menu Category Type",
+   "fieldtype": "Data",
+   "depends_on": "eval:doc.level === 'Category'",
+   "description": "Required for new legacy categories if the site has no default."
+  },
+  {
+   "fieldname": "legacy_sync_state",
+   "label": "Legacy Sync State",
+   "fieldtype": "Long Text",
+   "hidden": 1,
+   "read_only": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "legacy_row",
+   "label": "Legacy Child Row",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "read_only": 1
   }
  ],
  "permissions": [
@@ -163,6 +188,11 @@
    "create": 1,
    "write": 1,
    "delete": 1
+  },
+  {
+   "role": "System Manager",
+   "permlevel": 1,
+   "read": 1
   }
  ],
  "modified": "2026-12-14 12:00:00.000000"

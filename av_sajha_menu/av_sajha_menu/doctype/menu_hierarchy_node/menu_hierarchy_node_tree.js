@@ -60,6 +60,43 @@
 		}, __("Preview Legacy Import"));
 	}
 
+	function previewPublish() {
+		frappe.prompt([
+			field("company", "Company", "Company", 1),
+			{
+				fieldname: "review_legacy_changes",
+				fieldtype: "Check",
+				label: __("Review replacing legacy edits with the tree"),
+			},
+		], async (args) => {
+			const method = "av_sajha_menu.legacy_publish.publish_hierarchy";
+			const preview = await call(method, args);
+			const escape = frappe.utils.escape_html;
+			const lines = [
+				...preview.issues,
+				...(preview.changes || []),
+				...(!preview.enabled ? [__("Write-back is disabled on this site.")] : []),
+			].map((line) => escape(line));
+			const message = lines.join("<br>") || __("The legacy menu matches the current tree.");
+			if (preview.issues.length || !preview.enabled) {
+				frappe.msgprint(message);
+				return;
+			}
+			const question = preview.drift ?
+				__("Apply the reviewed differences to Sajha Menu?") :
+				__("Publish this hierarchy to Sajha Menu?");
+			frappe.confirm(message + "<br>" + escape(question), async () => {
+				const result = await call(method, { ...args, apply: 1, preview_token: preview.token });
+				if (result.issues.length) {
+					frappe.msgprint(result.issues.map((line) => escape(line)).join("<br>"));
+					return;
+				}
+				frappe.show_alert({ message: __("Legacy hierarchy published."), indicator: "green" });
+				refresh();
+			});
+		}, __("Preview Legacy Publish"));
+	}
+
 	frappe.treeview_settings[doctype] = {
 		title: __("Product Hierarchy"),
 		root_label: "Companies",
@@ -87,6 +124,7 @@
 			}
 			if (frappe.user.has_role("System Manager")) {
 				tree.page.add_inner_button(__("Preview Legacy Import"), previewImport);
+				tree.page.add_inner_button(__("Preview Legacy Publish"), previewPublish);
 			}
 		},
 		toolbar: [

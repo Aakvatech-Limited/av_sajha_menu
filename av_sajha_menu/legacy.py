@@ -22,9 +22,9 @@ EDGES = (
 )
 TITLE_FIELDS = (
     "category_name",
-    "sub_category",
+    "sub_category_name",
     "ssc_name",
-    "item_category",
+    "item_category_name",
     "item_name",
 )
 
@@ -32,25 +32,44 @@ TITLE_FIELDS = (
 def verify_legacy_schema():
     if "sajha_menu" not in frappe.get_installed_apps():
         frappe.throw(_("Install Sajha Menu before previewing its hierarchy."))
-    if not frappe.get_meta("Category").has_field("company"):
-        frappe.throw(
-            _(
-                "Legacy Category has no company field. Verify the deployed Sajha Menu schema."
-            )
-        )
+    company = frappe.get_meta("Category").get_field("company")
+    if not company or company.fieldtype != "Link" or company.options != "Company":
+        frappe.throw(_("Legacy Category must have a Company link."))
+    return legacy_edges()
+
+
+def legacy_edges():
+    resolved = []
     for doctype, table_field, link_field, target in EDGES:
         table = frappe.get_meta(doctype).get_field(table_field)
-        link = (
-            frappe.get_meta(table.options).get_field(link_field)
+        child = (
+            frappe.get_meta(table.options)
             if table and table.fieldtype == "Table"
             else None
         )
-        if not link or link.fieldtype != "Link" or link.options != target:
+        aliases = {
+            ("Sub Category", "ssc_name"): "ssc",
+            ("Item Category", "item_code"): "items",
+        }
+        fields = [
+            field
+            for name in (link_field, aliases.get((doctype, link_field)))
+            if child
+            and name
+            and (field := child.get_field(name))
+            and field.fieldtype == "Link"
+            and field.options == target
+        ]
+        if len(fields) != 1:
             frappe.throw(
-                _("Unexpected legacy mapping {0}.{1}.{2} to {3}.").format(
-                    doctype, table_field, link_field, target
+                _("Expected one legacy Link in {0}.{1} to {2}.").format(
+                    doctype, table_field, target
                 )
             )
+        resolved.append(
+            (doctype, table_field, fields[0].fieldname, target, table.options)
+        )
+    return resolved
 
 
 def path_key(parent, row):
@@ -75,20 +94,28 @@ def display(row, master):
     return result
 
 
-def collect(company):
+def collect(
+    company, *, sources=None, excluded=(), audit_orphans=True, edges=None, lock=False
+):
     entries, issues, seen, sibling_keys = [], [], set(), set()
+    edges = edges or legacy_edges()
 
     def visit(doctype, name, parent_key, row, order, depth, description):
-        if not name or not frappe.db.exists(doctype, name):
+        if not name or not frappe.db.get_value(doctype, name, "name", for_update=lock):
             issues.append(_("Missing {0} at {1}.").format(doctype, description))
             return
-        master = frappe.get_doc(doctype, name)
+        master = frappe.get_doc(doctype, name, for_update=lock)
         master.check_permission("read")
         if master.get("company") and master.company != company:
             issues.append(_("Company mismatch at {0}.").format(description))
             return
         seen.add((doctype, name))
-        title = (master.get(TITLE_FIELDS[depth]) or master.get_title() or name).strip()
+        title = (
+            (row.get("item_name") if row and doctype == "Item" else None)
+            or master.get(TITLE_FIELDS[depth])
+            or master.get_title()
+            or name
+        ).strip()
         identity = sibling_key(company, parent_key, title)
         if identity in sibling_keys:
             issues.append(
@@ -97,20 +124,26 @@ def collect(company):
             return
         sibling_keys.add(identity)
         key = path_key(parent_key, row.name if row else name)
+        if sources is not None:
+            sources[key] = (master, row)
         entries.append(
             {
                 "legacy_doctype": doctype,
                 "legacy_path": key,
+                "legacy_row": row.name if row else None,
                 "parent_key": parent_key,
                 "legacy_master": name,
+                "legacy_category_type": master.get("type")
+                if doctype == "Category"
+                else None,
                 "node_title": title,
                 "item": name if doctype == "Item" else None,
                 "sort_order": order,
                 **display(row, master),
             }
         )
-        if depth < len(EDGES):
-            _source, table_field, link_field, target = EDGES[depth]
+        if depth < len(edges):
+            _source, table_field, link_field, target, _child = edges[depth]
             for child_order, child in enumerate(master.get(table_field) or [], 1):
                 visit(
                     target,
@@ -122,20 +155,23 @@ def collect(company):
                     f"{description} / {child.get(link_field) or child.name}",
                 )
 
-    category_meta = frappe.get_meta("Category")
-    order_by = "idx asc, name asc" if category_meta.has_field("idx") else "name asc"
-    categories = frappe.get_list(
+    order_by = "idx asc, name asc"
+    list_categories = frappe.db.get_values if lock else frappe.get_list
+    options = {"for_update": True} if lock else {"limit_page_length": 0}
+    categories = list_categories(
         "Category",
         filters={"company": company},
         pluck="name",
         order_by=order_by,
-        limit_page_length=0,
+        **options,
     )
-    for order, name in enumerate(categories, 1):
+    for order, name in enumerate(
+        (name for name in categories if name not in excluded), 1
+    ):
         visit("Category", name, None, None, order, 0, name)
 
     unscoped = []
-    for doctype, *_edge in EDGES[1:]:
+    for doctype, *_edge in EDGES[1:] if audit_orphans else ():
         if not frappe.get_meta(doctype).has_field("company"):
             unscoped.append(doctype)
             continue
@@ -159,8 +195,23 @@ def import_hierarchy(company, apply=0, preview_token=None):
     if cint(apply):
         frappe.has_permission(NODE, "create", throw=True)
         lock_tree()
-    verify_legacy_schema()
-    entries, issues, unscoped = collect(company)
+    edges = verify_legacy_schema()
+    root_state = frappe.db.get_value(
+        NODE,
+        {"company": company, "level": "Company"},
+        "legacy_sync_state",
+        for_update=bool(cint(apply)),
+    )
+    state = frappe.parse_json(root_state) if root_state else {}
+    if cint(apply) and state.get("snapshot"):
+        frappe.throw(
+            _(
+                "This company has started publishing. Use Legacy Sync to reconcile changes."
+            )
+        )
+    entries, issues, unscoped = collect(
+        company, excluded=state.get("retired", []), edges=edges, lock=bool(cint(apply))
+    )
     rows = frappe.get_list(
         NODE,
         filters={"company": company},
