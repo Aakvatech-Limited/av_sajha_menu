@@ -97,6 +97,7 @@ class MenuHierarchyNode(NestedSet):
 
         if previous:
             self.legacy_sync_state = previous.legacy_sync_state
+        if previous and not self.flags.legacy_import:
             self.legacy_doctype = previous.legacy_doctype
             self.legacy_master = previous.legacy_master
             self.legacy_path = previous.legacy_path

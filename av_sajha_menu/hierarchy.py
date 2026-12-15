@@ -63,6 +63,29 @@ def create_root(company):
 
 
 @frappe.whitelist(methods=["POST"])
+def add_tree_node(
+    parent=None, company=None, node_title=None, item=None, is_root=False, **kwargs
+):
+    if is_root in (True, 1, "1", "true") or not parent or parent == "Companies":
+        return create_root(company)
+    parent_node = frappe.get_doc(NODE, parent)
+    parent_node.check_permission("read")
+    return (
+        frappe.get_doc(
+            {
+                "doctype": NODE,
+                "company": parent_node.company,
+                "parent_menu_hierarchy_node": parent_node.name,
+                "node_title": node_title,
+                "item": item,
+            }
+        )
+        .insert()
+        .name
+    )
+
+
+@frappe.whitelist(methods=["POST"])
 def duplicate(source, parent, title=None):
     lock_tree()
     original = frappe.get_doc(NODE, source)
