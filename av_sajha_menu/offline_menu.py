@@ -178,7 +178,9 @@ def get_menu():
         order_by="sort_order asc, node_title asc, name asc",
     )
     sections = build_sections(nodes)
-    price_list = frappe.conf.get("av_sajha_menu_public_price_list") or "Standard Selling"
+    price_list = (
+        frappe.conf.get("av_sajha_menu_public_price_list") or "Standard Selling"
+    )
     add_prices(sections, price_list)
     return {
         "title": frappe.conf.get("av_sajha_menu_public_title") or company,

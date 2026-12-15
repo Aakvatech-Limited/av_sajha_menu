@@ -24,7 +24,12 @@ def load_menu():
     controller = ModuleType(controller_path)
     controller.NODE = "Menu Hierarchy Node"
     controller.LEVELS = (
-        "Company", "Category", "Sub Category", "Super Sub Category", "Item Category", "Item"
+        "Company",
+        "Category",
+        "Sub Category",
+        "Super Sub Category",
+        "Item Category",
+        "Item",
     )
     with patch.dict(
         sys.modules,
@@ -74,7 +79,13 @@ class OfflineMenuTest(unittest.TestCase):
             node("Lunch", "Sub Category", "Food"),
             node("Grill", "Super Sub Category", "Lunch"),
             node("Fish", "Item Category", "Grill", image="/files/category.jpg"),
-            node("Grilled Fish", "Item", "Fish", item="I001", image="/files/menu fish.jpg"),
+            node(
+                "Grilled Fish",
+                "Item",
+                "Fish",
+                item="I001",
+                image="/files/menu fish.jpg",
+            ),
             node("Specials", "Item Category", "Grill", visible=0),
             node("Hidden Dish", "Item", "Specials", item="I002"),
             node("Dessert", "Category", "Cafe"),
