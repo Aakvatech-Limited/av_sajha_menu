@@ -11,6 +11,7 @@
 	const navigation = document.getElementById("menu-nav");
 	const list = document.getElementById("menu-list");
 	const hero = document.getElementById("hero-photo");
+	const options = document.getElementById("menu-options");
 	const objectUrls = new Map();
 	let saved;
 	let busy = false;
@@ -71,6 +72,7 @@
 		else hero.removeAttribute("src");
 		navigation.replaceChildren();
 		navigation.hidden = sections.length < 2;
+		options.hidden = !sections.length;
 		list.replaceChildren();
 		if (!sections.length) {
 			list.append(element("p", "", "There are no dishes on the menu right now."));
@@ -84,35 +86,40 @@
 			link.href = "#" + sectionNode.id;
 			navigation.append(link);
 			sectionNode.append(element("h2", "", section.title));
-			for (const group of section.groups) {
-				const groupNode = element("section", "menu-group");
-				groupNode.append(element("h3", "", group.title));
-				const grid = element("div", "dish-grid");
-				for (const item of group.items) {
-					const card = element("article", "dish");
-					const imageUrl = objectUrls.get(item.image);
-					if (imageUrl) {
-						const img = element("img", "dish-photo");
-						img.src = imageUrl;
-						img.alt = "";
-						img.loading = "lazy";
-						card.append(img);
-					}
-					const copy = element("div", "dish-copy");
-					copy.append(element("h4", "dish-name", item.title));
-					card.append(copy);
-					grid.append(card);
+			const grid = element("div", "dish-grid");
+			for (const item of section.items) {
+				const card = element("article", "dish");
+				const imageUrl = objectUrls.get(item.image) || objectUrls.get(item.fallback_image);
+				if (imageUrl) {
+					const img = element("img", "dish-photo");
+					img.src = imageUrl;
+					img.alt = "";
+					img.loading = "lazy";
+					card.append(img);
 				}
-				groupNode.append(grid);
-				sectionNode.append(groupNode);
+				const copy = element("div", "dish-copy");
+				if (item.breadcrumb) copy.append(element("p", "dish-breadcrumb", item.breadcrumb));
+				const heading = element("div", "dish-heading");
+				heading.append(element("h3", "dish-name", item.title));
+				if (typeof item.price === "number" && item.currency) {
+					const price = new Intl.NumberFormat(document.documentElement.lang, {
+						style: "currency", currency: item.currency,
+					}).format(item.price);
+					heading.append(element("span", "dish-price", price));
+				}
+				copy.append(heading);
+				if (item.description) copy.append(element("p", "dish-description", item.description));
+				card.append(copy);
+				grid.append(card);
 			}
+			sectionNode.append(grid);
 			list.append(sectionNode);
 		});
 	}
 
 	async function downloadImages(menu) {
 		const paths = [...new Set(menu.sections.flatMap((section) =>
-			section.groups.flatMap((group) => group.items.map((item) => item.image))
+			section.items.flatMap((item) => [item.image, item.fallback_image])
 		).filter(safeImage))];
 		const previous = new Map(saved?.images || []);
 		const images = new Map();
@@ -189,6 +196,9 @@
 		}
 	}
 
+	document.getElementById("show-breadcrumbs").addEventListener("change", (event) => {
+		list.classList.toggle("show-breadcrumbs", event.target.checked);
+	});
 	syncButton.addEventListener("click", sync);
 	window.addEventListener("online", savedStatus);
 	window.addEventListener("offline", savedStatus);

@@ -16,6 +16,8 @@
   "node_title",
   "level",
   "item",
+  "menu_description",
+  "menu_price_uom",
   "sort_order",
   "image",
   "show_on_menu",
@@ -68,6 +70,20 @@
    "label": "ERPNext Item",
    "options": "Item",
    "depends_on": "eval:doc.level == 'Item' || doc.__islocal"
+  },
+  {
+   "fieldname": "menu_description",
+   "fieldtype": "Small Text",
+   "label": "Menu Description",
+   "depends_on": "eval:doc.level === 'Item' || (doc.__islocal && !!doc.item)"
+  },
+  {
+   "fieldname": "menu_price_uom",
+   "fieldtype": "Link",
+   "label": "Menu Price UOM",
+   "options": "UOM",
+   "depends_on": "eval:doc.level === 'Item' || (doc.__islocal && !!doc.item)",
+   "description": "Choose the unit for the public Item Price when multiple units are available."
   },
   {
    "fieldname": "sort_order",
@@ -195,5 +211,5 @@
    "read": 1
   }
  ],
- "modified": "2026-12-14 12:00:00.000000"
+ "modified": "2026-12-15 03:10:00.000000"
 }

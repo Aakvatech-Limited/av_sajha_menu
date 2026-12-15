@@ -32,10 +32,11 @@ test("downloads, opens offline, refreshes, and keeps a previous copy on failure"
 			response.setHeader("Content-Type", "application/json");
 			response.statusCode = unavailable ? 503 : 200;
 			response.end(JSON.stringify({ message: { title: "Cafe Rasta", sections: [
-				{ title: "Food", groups: [{ title: "Grill", items: [
-					{ title, image: "/files/test.png" },
+				{ title: "Food", items: [
+					{ title, description: "Served with herbs", breadcrumb: "Lunch / Grill / Specials",
+					price: 8000, currency: "TZS", image: null, fallback_image: "/files/test.png" },
 					{ title: "Chips", image: null },
-				] }] },
+				] },
 			] } }));
 		} else if (route === "/files/test.png") {
 			response.writeHead(200, { "Content-Type": "image/png", "Content-Length": image.length });
@@ -51,6 +52,11 @@ test("downloads, opens offline, refreshes, and keeps a previous copy on failure"
 		const page = await context.newPage();
 		await page.goto("http://127.0.0.1:" + server.address().port + "/restaurant-menu");
 		await page.getByText(title, { exact: true }).waitFor();
+		await page.getByText("Served with herbs", { exact: true }).waitFor();
+		assert.match(await page.locator(".dish-price").innerText(), /8,000/);
+		assert.equal(await page.getByText("Lunch / Grill / Specials").isVisible(), false);
+		await page.getByRole("checkbox", { name: "Show category paths" }).check();
+		await page.getByText("Lunch / Grill / Specials").waitFor();
 		await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
 		assert.equal(await page.locator(".dish-grid").evaluate((node) =>
 			getComputedStyle(node).gridTemplateColumns.split(" ").length), 2);
