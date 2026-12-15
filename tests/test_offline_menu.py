@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 def load_menu():
     frappe = ModuleType("frappe")
     frappe._ = lambda value: value
-    frappe.local = SimpleNamespace(site="test.local")
+    frappe.conf = {}
     frappe.get_all = Mock()
     frappe.get_app_path = lambda *parts: str(Path(*parts))
     frappe.get_doc = Mock()
@@ -54,19 +54,12 @@ MENU, FRAPPE = load_menu()
 class OfflineMenuTest(unittest.TestCase):
     def setUp(self):
         self.menu, self.frappe = MENU, FRAPPE
-        self.frappe.local.site = "test.local"
+        self.frappe.conf.clear()
         self.frappe.get_all.reset_mock(side_effect=True)
         self.frappe.get_doc.reset_mock()
         self.frappe.db.exists.reset_mock()
         self.frappe.db.get_value.reset_mock()
-        self.body = (
-            self.menu.template_asset("index.html")
-            .split("<body>", 1)[1]
-            .rsplit("</body>", 1)[0]
-        )
-        self.frappe.db.get_value.return_value = SimpleNamespace(
-            title="Restaurant Menu", main_section_html=self.body
-        )
+        self.frappe.db.get_value.return_value = SimpleNamespace(title="Restaurant Menu")
 
     def test_web_page_seed_preserves_existing_edits(self):
         self.frappe.db.exists.return_value = False
@@ -81,27 +74,6 @@ class OfflineMenuTest(unittest.TestCase):
         self.frappe.db.exists.return_value = True
         self.menu.ensure_menu_web_page()
         self.frappe.get_doc.assert_called_once()
-
-    def test_cafe_rasta_migration_adds_company_without_replacing_markup(self):
-        self.frappe.local.site = "erp.caferasta.tz"
-        self.frappe.db.exists.side_effect = lambda doctype, filters: (
-            "Offline Menu" if doctype == "Web Page" else True
-        )
-        page = Mock(content_type="HTML", main_section_html=self.body)
-        self.frappe.get_doc.return_value = page
-        try:
-            self.menu.ensure_menu_web_page()
-            self.assertEqual(
-                page.main_section_html.replace(
-                    ' data-menu-company="CAFE RASTA LIMITED"', ""
-                ),
-                self.body,
-            )
-            page.save.assert_called_once_with(ignore_permissions=True)
-            self.menu.ensure_menu_web_page()
-            page.save.assert_called_once()
-        finally:
-            self.frappe.db.exists.side_effect = None
 
     def test_renderer_uses_web_page_html_and_css_and_updates_revision(self):
         template = self.menu.template_asset("index.html")
@@ -121,6 +93,7 @@ class OfflineMenuTest(unittest.TestCase):
         self.assertEqual(self.menu.render_menu_document(page), (None, None))
 
     def test_unpublished_web_page_blocks_new_menu_downloads(self):
+        self.frappe.conf["av_sajha_menu_public_company"] = "Cafe Rasta"
         self.frappe.db.get_value.return_value = None
         with self.assertRaises(LookupError):
             self.menu.get_menu()
@@ -145,10 +118,7 @@ class OfflineMenuTest(unittest.TestCase):
                 menu_price_uom=None,
             )
 
-        self.frappe.db.get_value.return_value.main_section_html = self.body.replace(
-            'id="menu-list"',
-            'id="menu-list" data-menu-company="Cafe Rasta" data-menu-price-list="Cafe Selling"',
-        )
+        self.frappe.conf["av_sajha_menu_public_company"] = "Cafe Rasta"
         nodes = [
             node("Cafe", "Company"),
             node("Food", "Category", "Cafe"),
@@ -219,7 +189,7 @@ class OfflineMenuTest(unittest.TestCase):
         self.assertEqual(self.frappe.get_all.call_count, 2)
         self.assertEqual(
             self.frappe.get_all.call_args_list[1].kwargs["filters"]["price_list"],
-            "Cafe Selling",
+            "Standard Selling",
         )
 
     def test_only_local_public_photo_paths_are_exposed(self):
