@@ -1,0 +1,36 @@
+name: Offline restaurant menu
+
+on:
+  pull_request:
+    paths:
+      - "av_sajha_menu/offline_menu.py"
+      - "av_sajha_menu/public/restaurant-menu/**"
+      - "tests/offline-menu.cjs"
+      - "tests/test_offline_menu.py"
+      - ".github/workflows/offline-menu.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: npm install --no-save --package-lock=false playwright@1.58.2
+      - run: npx playwright install --with-deps chromium
+      - run: node --test tests/offline-menu.cjs
+      - name: Check application package and Python formatting
+        run: |
+          python -m pip install 'build' 'ruff==0.12.12' 'werkzeug'
+          python -m compileall -q av_sajha_menu
+          python -m unittest discover -s tests -p 'test_offline_menu.py'
+          python -m build
+      - run: ruff format --check --diff av_sajha_menu/offline_menu.py tests/test_offline_menu.py

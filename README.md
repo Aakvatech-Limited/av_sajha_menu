@@ -40,3 +40,22 @@ Publish checks the preview token again under a transaction lock. Standard legacy
 ## Acceptance on a disposable site
 
 Run `bench --site ph01-test.local run-tests --app av_sajha_menu`. Re-run first use after a clean install and after migration from the actual base. The initial target branch is documentation-only, so the upgrade test starts from an existing Frappe/ERPNext/Sajha Menu site that has never installed the companion. Test a restricted operator against two companies, repeat import with unchanged data, then preview after a legacy reorder and a removed child row. Submit two simultaneous creates with the same sibling name and confirm only one saves. Trigger a failure after Item creation and confirm the request rolled back the new Item, price and node. For legacy publishing, check that reorder and move preserve existing row fields, a competing legacy save is detected, a shared master referenced by another company is protected, and a failing controller leaves both hierarchies unchanged. Verify the Workspace, cards and dashboard as the restricted operator.
+
+
+## Offline restaurant menu
+
+The guest page is `https://<site>/restaurant-menu`. Install or migrate the app once to create its editable Web Page record. It uses **Menu Hierarchy Node** for all menu structure and content, and **Item Price** for rates. Finish building or importing the company hierarchy first. Set the title, Menu Description and Image on each Item placement and use **Show on Menu** to control visibility. Turning it off on a group also hides that branch. Product photos must be public local `/files/` image attachments. An Item Category’s photo fills in when its dish has no available photo. Guests can turn on **Show category paths** to see the Sub Category, Super Sub Category and Item Category beneath each dish.
+
+To publish, set the site configuration key `av_sajha_menu_public_company` to the exact Company document name. Only that company’s visible hierarchy is served to guests. Optionally set `av_sajha_menu_public_title` for the heading. Publishing this page does not require legacy write-back. The page uses the **Standard Selling** price list by default. Set `av_sajha_menu_public_price_list` to select a different public selling list. Only current, generic **Item Price** rows are used. For items with multiple units, select **Menu Price UOM** on the Item placement so the correct rate appears.
+
+### Edit the page from Desk
+
+Open **Website → Web Page**, then open **Restaurant Menu** with route `restaurant-menu`. Edit **Main Section** as HTML and edit CSS under **Style**. The initial record contains the shipped layout and stylesheet. For offline styling, use system fonts or embed any custom font or decorative image in the page; external assets are fetched separately. Install and migration preserve existing edits.
+
+Keep the existing menu element IDs in your HTML so the app can fill the menu and bind its controls. Keep the route `restaurant-menu`. A custom Web Page title takes precedence over the default company heading. Keep **Published** checked to serve the page and accept new syncs. The app supplies its own JavaScript for prices, rendering and offline sync.
+
+### Save and sync
+
+Open the page over HTTPS while online. The first visit downloads the menu and photos. Use **Sync menu** to refresh the device after tree or Web Page edits. Guests receive updated HTML and CSS on sync. Previously saved devices can continue showing the earlier design while offline. A failed sync keeps the last saved menu. Each browser saves its own copy. Private browsing, clearing site data, or browser storage eviction can clear that copy. Previously downloaded copies may remain readable after the online menu is unpublished.
+
+For acceptance, open the menu while logged out, compare one category and its photos with the Product Hierarchy Tree, then reload with the network disabled. Reconnect, change one Item placement’s title or Image and edit the Web Page CSS, then use **Sync menu**. Verify the edit survives a second offline reload. From Desk, catalog operators can open **AV Sajha Menu → Offline Restaurant Menu**.

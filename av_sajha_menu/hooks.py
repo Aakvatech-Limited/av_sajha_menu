@@ -14,3 +14,12 @@ doc_events = {
     }
     for doctype in ("Category", "Sub Category", "Super Sub Category", "Item Category")
 }
+
+doc_events["Web Page"] = {
+    "validate": "av_sajha_menu.offline_menu.validate_menu_web_page"
+}
+
+after_install = "av_sajha_menu.offline_menu.ensure_menu_web_page"
+after_migrate = "av_sajha_menu.offline_menu.ensure_menu_web_page"
+
+page_renderer = ["av_sajha_menu.offline_menu.RestaurantMenuPage"]
