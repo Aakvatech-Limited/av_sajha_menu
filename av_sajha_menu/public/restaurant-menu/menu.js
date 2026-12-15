@@ -26,10 +26,10 @@
 		request.onblocked = () => reject(new Error("Local storage is busy"));
 	});
 
-	async function readMenu() {
+	async function readMenu(key = SNAPSHOT) {
 		const db = await database;
 		return new Promise((resolve, reject) => {
-			const request = db.transaction("menus").objectStore("menus").get(SNAPSHOT);
+			const request = db.transaction("menus").objectStore("menus").get(key);
 			request.onsuccess = () => resolve(request.result);
 			request.onerror = () => reject(request.error);
 		});
@@ -41,7 +41,9 @@
 			const transaction = db.transaction("menus", "readwrite");
 			transaction.oncomplete = resolve;
 			transaction.onabort = () => reject(transaction.error);
-			transaction.objectStore("menus").put(snapshot, SNAPSHOT);
+			const menus = transaction.objectStore("menus");
+			menus.put(snapshot, SNAPSHOT);
+			if (snapshot.menu.company) menus.put(snapshot, "company:" + snapshot.menu.company);
 		});
 	}
 
@@ -52,6 +54,25 @@
 		return node;
 	}
 
+	const companyPicker = element("label", "menu-company-picker", "Company");
+	const companySelect = element("select");
+	companyPicker.append(companySelect);
+	companyPicker.hidden = true;
+	(document.getElementById("restaurant-title").closest("header") || document.body).prepend(companyPicker);
+
+	function renderCompanies() {
+		const companies = saved?.menu.companies || [];
+		companyPicker.hidden = !companies.length;
+		companySelect.replaceChildren();
+		for (const name of companies) {
+			const option = element("option", "", name);
+			option.value = name;
+			option.selected = name === saved.menu.company;
+			companySelect.append(option);
+		}
+		companySelect.disabled = busy || companies.length < 2;
+	}
+
 	function safeImage(path) {
 		if (typeof path !== "string" || !path.startsWith("/files/")) return false;
 		const url = new URL(path, location.origin);
@@ -59,6 +80,7 @@
 	}
 
 	function render(snapshot) {
+		renderCompanies();
 		for (const url of objectUrls.values()) URL.revokeObjectURL(url);
 		objectUrls.clear();
 		for (const [path, blob] of snapshot.images) objectUrls.set(path, URL.createObjectURL(blob));
@@ -183,14 +205,16 @@
 		if (revision !== current) window.location.reload();
 	}
 
-	async function sync() {
+	async function sync(company = saved?.menu.company) {
 		if (busy || !navigator.onLine) return;
 		busy = true;
 		syncButton.disabled = true;
+		companySelect.disabled = true;
 		status.textContent = "Syncing the menu, photos, and page design…";
 		let failed = false;
 		try {
-			const response = await fetch(API, { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout?.(45000) });
+			const url = company ? API + "?company=" + encodeURIComponent(company) : API;
+			const response = await fetch(url, { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout?.(45000) });
 			if (!response.ok) throw new Error("Menu request failed");
 			const { message: menu } = await response.json();
 			if (typeof menu?.title !== "string" || !Array.isArray(menu.sections)) throw new Error("Invalid menu");
@@ -211,6 +235,7 @@
 		} finally {
 			busy = false;
 			syncButton.disabled = !navigator.onLine;
+			renderCompanies();
 			if (!failed) savedStatus();
 		}
 	}
@@ -218,7 +243,31 @@
 	document.getElementById("show-breadcrumbs").addEventListener("change", (event) => {
 		list.classList.toggle("show-breadcrumbs", event.target.checked);
 	});
-	syncButton.addEventListener("click", sync);
+	syncButton.addEventListener("click", () => sync());
+	companySelect.addEventListener("change", async () => {
+		const company = companySelect.value;
+		if (navigator.onLine) {
+			await sync(company);
+			return;
+		}
+		busy = true;
+		companySelect.disabled = true;
+		try {
+			const snapshot = await readMenu("company:" + company);
+			if (!snapshot) throw new Error("Menu unavailable offline");
+			snapshot.menu.companies = saved.menu.companies;
+			await writeMenu(snapshot);
+			saved = snapshot;
+			render(saved);
+		} catch {
+			status.textContent = "This company’s menu hasn’t been downloaded on this device.";
+			return;
+		} finally {
+			busy = false;
+			renderCompanies();
+		}
+		savedStatus();
+	});
 	window.addEventListener("online", savedStatus);
 	window.addEventListener("offline", savedStatus);
 	if ("serviceWorker" in navigator) {
@@ -237,6 +286,6 @@
 			return;
 		}
 		savedStatus();
-		if (!saved && navigator.onLine) await sync();
+		if (!saved?.menu.company && navigator.onLine) await sync();
 	})();
 })();

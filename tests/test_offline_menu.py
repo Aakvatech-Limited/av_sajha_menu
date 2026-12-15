@@ -9,11 +9,12 @@ from unittest.mock import Mock, patch
 def load_menu():
     frappe = ModuleType("frappe")
     frappe._ = lambda value: value
-    frappe.conf = {}
     frappe.get_all = Mock()
     frappe.get_app_path = lambda *parts: str(Path(*parts))
     frappe.get_doc = Mock()
-    frappe.db = SimpleNamespace(get_value=Mock(), exists=Mock())
+    frappe.db = SimpleNamespace(
+        get_value=Mock(), exists=Mock(), get_single_value=Mock()
+    )
     frappe.DoesNotExistError = LookupError
     frappe.whitelist = lambda **kwargs: lambda fn: fn
     frappe.throw = Mock(side_effect=LookupError)
@@ -54,7 +55,11 @@ MENU, FRAPPE = load_menu()
 class OfflineMenuTest(unittest.TestCase):
     def setUp(self):
         self.menu, self.frappe = MENU, FRAPPE
-        self.frappe.conf.clear()
+        self.frappe.db.get_single_value.side_effect = (
+            lambda doctype, field: "Cafe Rasta"
+            if doctype == "Global Defaults"
+            else None
+        )
         self.frappe.get_all.reset_mock(side_effect=True)
         self.frappe.get_doc.reset_mock()
         self.frappe.db.exists.reset_mock()
@@ -93,13 +98,14 @@ class OfflineMenuTest(unittest.TestCase):
         self.assertEqual(self.menu.render_menu_document(page), (None, None))
 
     def test_unpublished_web_page_blocks_new_menu_downloads(self):
-        self.frappe.conf["av_sajha_menu_public_company"] = "Cafe Rasta"
         self.frappe.db.get_value.return_value = None
         with self.assertRaises(LookupError):
             self.menu.get_menu()
         self.frappe.get_all.assert_not_called()
 
-    def test_public_menu_is_opt_in(self):
+    def test_public_menu_requires_global_default_company(self):
+        self.frappe.db.get_single_value.side_effect = None
+        self.frappe.db.get_single_value.return_value = None
         with self.assertRaises(LookupError):
             self.menu.get_menu()
         self.frappe.get_all.assert_not_called()
@@ -118,7 +124,6 @@ class OfflineMenuTest(unittest.TestCase):
                 menu_price_uom=None,
             )
 
-        self.frappe.conf["av_sajha_menu_public_company"] = "Cafe Rasta"
         nodes = [
             node("Cafe", "Company"),
             node("Food", "Category", "Cafe"),
@@ -162,9 +167,11 @@ class OfflineMenuTest(unittest.TestCase):
                 valid_upto=None,
             ),
         ]
-        self.frappe.get_all.side_effect = [nodes, prices]
+        self.frappe.get_all.side_effect = [["Cafe Rasta North"], nodes, prices]
         result = self.menu.get_menu()
-        args, kwargs = self.frappe.get_all.call_args_list[0]
+        args, kwargs = self.frappe.get_all.call_args_list[1]
+        self.assertEqual(result["company"], "Cafe Rasta")
+        self.assertEqual(result["companies"], ["Cafe Rasta", "Cafe Rasta North"])
         self.assertEqual(args, ("Menu Hierarchy Node",))
         self.assertEqual(kwargs["filters"], {"company": "Cafe Rasta"})
         self.assertEqual(
@@ -186,11 +193,25 @@ class OfflineMenuTest(unittest.TestCase):
                 },
             ],
         )
-        self.assertEqual(self.frappe.get_all.call_count, 2)
+        self.assertEqual(self.frappe.get_all.call_count, 3)
         self.assertEqual(
-            self.frappe.get_all.call_args_list[1].kwargs["filters"]["price_list"],
+            self.frappe.get_all.call_args_list[2].kwargs["filters"]["price_list"],
             "Standard Selling",
         )
+
+    def test_company_switch_only_allows_enabled_public_companies(self):
+        self.frappe.get_all.side_effect = [["Cafe Rasta North"], []]
+        result = self.menu.get_menu(company="Cafe Rasta North")
+        self.assertEqual(result["company"], "Cafe Rasta North")
+        self.assertEqual(
+            self.frappe.get_all.call_args.kwargs["filters"],
+            {"company": "Cafe Rasta North"},
+        )
+        self.frappe.get_all.reset_mock(side_effect=True)
+        self.frappe.get_all.return_value = ["Cafe Rasta North"]
+        with self.assertRaises(LookupError):
+            self.menu.get_menu(company="Private Company")
+        self.frappe.get_all.assert_called_once()
 
     def test_only_local_public_photo_paths_are_exposed(self):
         for unsafe in (

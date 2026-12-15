@@ -110,7 +110,7 @@ def render_menu_document(page):
     if css.strip():
         # Keep any literal closing tag inside the administrator's CSS text.
         safe_css = sub(r"</style", lambda _: r"<\/style", css, flags=IGNORECASE)
-        header = header.replace(STYLE_LINK, f"<style>{safe_css}</style>")
+        header = header.replace(STYLE_LINK, f"{STYLE_LINK}<style>{safe_css}</style>")
     revision = sha256(f"{header}<body>{body}</body>{footer}".encode()).hexdigest()
     header = header.replace(REVISION_META, REVISION_META.replace("default", revision))
     return f"{header}<body>{body}</body>{footer}", revision
@@ -258,14 +258,30 @@ def add_prices(sections, price_list):
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
-def get_menu():
-    # Site configuration selects the public catalog. The request cannot
-    # select a different company or expose a draft from another hierarchy.
-    company = frappe.conf.get("av_sajha_menu_public_company")
-    page = get_published_menu_page() if company else None
-    if not page:
+def get_menu(company: str | None = None):
+    page = get_published_menu_page()
+    default_company = frappe.db.get_single_value("Global Defaults", "default_company")
+    if not page or not default_company:
         frappe.throw(
             _("The restaurant menu is not published."), frappe.DoesNotExistError
+        )
+    additional_companies = frappe.get_all(
+        NODE,
+        filters={"level": "Company", "publish_restaurant_menu": 1},
+        pluck="company",
+        order_by="company asc",
+    )
+    companies = [
+        default_company,
+        *dict.fromkeys(
+            name for name in additional_companies if name and name != default_company
+        ),
+    ]
+    company = company or default_company
+    if company not in companies:
+        frappe.throw(
+            _("The restaurant menu is not published for this company."),
+            frappe.DoesNotExistError,
         )
     nodes = frappe.get_all(
         NODE,
@@ -285,14 +301,13 @@ def get_menu():
     )
     sections = build_sections(nodes)
     price_list = (
-        frappe.conf.get("av_sajha_menu_public_price_list") or "Standard Selling"
+        frappe.db.get_single_value("Selling Settings", "selling_price_list")
+        or "Standard Selling"
     )
     add_prices(sections, price_list)
     return {
-        "title": (
-            page.title
-            if page.title != PAGE_TITLE
-            else (frappe.conf.get("av_sajha_menu_public_title") or company)
-        ),
+        "title": page.title if page.title != PAGE_TITLE else company,
+        "company": company,
+        "companies": companies,
         "sections": sections,
     }

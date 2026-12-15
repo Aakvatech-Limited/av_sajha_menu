@@ -41,9 +41,12 @@ test("downloads, opens offline, refreshes, and keeps a previous copy on failure"
 		} else if (route.startsWith("/api/method/")) {
 			response.setHeader("Content-Type", "application/json");
 			response.statusCode = unavailable ? 503 : 200;
-			response.end(JSON.stringify({ message: { title: "Cafe Rasta", sections: [
+			const company = new URL(route, "http://localhost").searchParams.get("company") || "Cafe Rasta";
+			const dishTitle = company === "Cafe Rasta North" ? "North Special" : title;
+			response.end(JSON.stringify({ message: { title: company, company,
+				companies: ["Cafe Rasta", "Cafe Rasta North"], sections: [
 				{ title: "Food", items: [
-					{ title, description: "Served with herbs", breadcrumb: "Lunch / Grill / Specials",
+					{ title: dishTitle, description: "Served with herbs", breadcrumb: "Lunch / Grill / Specials",
 					price: 8000, currency: "TZS", image: null, fallback_image: "/files/test.png" },
 					{ title: "Chips", image: null },
 				] },
@@ -93,6 +96,18 @@ test("downloads, opens offline, refreshes, and keeps a previous copy on failure"
 		await page.getByText(title, { exact: true }).waitFor();
 		await page.waitForFunction(() => document.querySelector(".dish-photo")?.naturalWidth > 0);
 		assert.equal(await page.locator("#restaurant-title").evaluate((node) => getComputedStyle(node).color), "rgb(200, 30, 40)");
+
+		const picker = page.getByRole("combobox", { name: "Company" });
+		assert.equal(await picker.inputValue(), "Cafe Rasta");
+		await context.setOffline(false);
+		unavailable = false;
+		await picker.selectOption("Cafe Rasta North");
+		await page.getByText("North Special", { exact: true }).waitFor();
+		await context.setOffline(true);
+		await page.reload();
+		await page.getByText("North Special", { exact: true }).waitFor();
+		await picker.selectOption("Cafe Rasta");
+		await page.getByText(title, { exact: true }).waitFor();
 	} finally {
 		await browser?.close();
 		server.close();
