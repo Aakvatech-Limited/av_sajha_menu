@@ -183,6 +183,7 @@ class OfflineMenuTest(unittest.TestCase):
                         {
                             "title": "Grilled Fish",
                             "description": "Market fish",
+                            "subcategory": "Lunch",
                             "breadcrumb": "Lunch / Grill / Fish",
                             "image": "/files/menu%20fish.jpg",
                             "fallback_image": "/files/category.jpg",

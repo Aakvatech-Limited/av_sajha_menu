@@ -179,6 +179,7 @@ def build_sections(nodes):
                     yield {
                         "title": node.node_title,
                         "description": node.menu_description or "",
+                        "subcategory": titles[0],
                         "breadcrumb": " / ".join(titles),
                         "image": public_image(node.image),
                         "fallback_image": category_image,

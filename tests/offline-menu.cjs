@@ -46,9 +46,9 @@ test("downloads, opens offline, refreshes, and keeps a previous copy on failure"
 			response.end(JSON.stringify({ message: { title: company, company,
 				companies: ["Cafe Rasta", "Cafe Rasta North"], sections: [
 				{ title: "Food", items: [
-					{ title: dishTitle, description: "Served with herbs", breadcrumb: "Lunch / Grill / Specials",
+					{ title: dishTitle, subcategory: "Lunch", description: "Served with herbs", breadcrumb: "Lunch / Grill / Specials",
 					price: 8000, currency: "TZS", image: null, fallback_image: "/files/test.png" },
-					{ title: "Chips", image: null },
+					{ title: "Chips", subcategory: "Sides", image: null },
 				] },
 			] } }));
 		} else if (route === "/files/test.png") {
@@ -72,11 +72,19 @@ test("downloads, opens offline, refreshes, and keeps a previous copy on failure"
 		await page.getByRole("checkbox", { name: "Show category paths" }).check();
 		await page.getByText("Lunch / Grill / Specials").waitFor();
 		await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
-		assert.equal(await page.locator(".dish-grid").evaluate((node) =>
+		assert.equal(await page.locator(".dish-grid").first().evaluate((node) =>
 			getComputedStyle(node).gridTemplateColumns.split(" ").length), 2);
+		const sides = page.locator("summary", { hasText: "Sides" });
+		assert.equal(await page.getByText("Chips", { exact: true }).isVisible(), false);
+		await sides.click();
+		await page.getByText("Chips", { exact: true }).waitFor();
+		await sides.click();
+		assert.equal(await page.getByText("Chips", { exact: true }).isVisible(), false);
 		await context.setOffline(true);
 		await page.reload();
 		await page.getByText(title, { exact: true }).waitFor();
+		await sides.click();
+		await page.getByText("Chips", { exact: true }).waitFor();
 		await page.waitForFunction(() => document.querySelector(".dish-photo")?.naturalWidth > 0);
 		assert.ok(await page.getByRole("button", { name: "Sync menu" }).isDisabled());
 

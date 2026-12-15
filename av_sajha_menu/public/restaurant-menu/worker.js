@@ -1,5 +1,5 @@
 const PREFIX = "av-sajha-restaurant-shell-";
-const CACHE = PREFIX + "v3";
+const CACHE = PREFIX + "v4";
 const PAGE = "/restaurant-menu";
 const ASSETS = "/assets/av_sajha_menu/restaurant-menu/";
 const SHELL = [PAGE, ASSETS + "menu.css", ASSETS + "menu.js"];

@@ -117,3 +117,17 @@ h2 { font-size: clamp(1.9rem, 4vw, 3rem); margin: 0 0 1.25rem; }
   color: var(--ink);
   font: inherit;
 }
+
+.menu-subcategory {
+  margin-block: .6rem 1rem;
+  border-block-start: 1px solid #d8c8af;
+}
+.menu-subcategory-title {
+  padding-block: .8rem;
+  min-height: 44px;
+  cursor: pointer;
+  font: 600 clamp(1.1rem, 3vw, 1.45rem) Georgia, serif;
+}
+.menu-subcategory-title::marker { color: #704825; }
+.menu-subcategory-title:focus-visible { outline: 2px solid #b57532; outline-offset: 3px; }
+.menu-subcategory .dish-grid { padding-block-end: .65rem; }

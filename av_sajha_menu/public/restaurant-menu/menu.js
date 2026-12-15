@@ -108,8 +108,22 @@
 			link.href = "#" + sectionNode.id;
 			navigation.append(link);
 			sectionNode.append(element("h2", "", section.title));
-			const grid = element("div", "dish-grid");
+			const grids = new Map();
 			for (const item of section.items) {
+				const subcategory = item.subcategory || "";
+				if (!grids.has(subcategory)) {
+					const grid = element("div", "dish-grid");
+					if (subcategory) {
+						const disclosure = element("details", "menu-subcategory");
+						disclosure.open = grids.size === 0;
+						disclosure.append(element("summary", "menu-subcategory-title", subcategory), grid);
+						sectionNode.append(disclosure);
+					} else {
+						// Menus saved before subcategory sections still reopen offline.
+						sectionNode.append(grid);
+					}
+					grids.set(subcategory, grid);
+				}
 				const card = element("article", "dish");
 				const imageUrl = objectUrls.get(item.image) || objectUrls.get(item.fallback_image);
 				if (imageUrl) {
@@ -132,9 +146,8 @@
 				copy.append(heading);
 				if (item.description) copy.append(element("p", "dish-description", item.description));
 				card.append(copy);
-				grid.append(card);
+				grids.get(subcategory).append(card);
 			}
-			sectionNode.append(grid);
 			list.append(sectionNode);
 		});
 	}
