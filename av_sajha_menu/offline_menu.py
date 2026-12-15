@@ -22,8 +22,6 @@ IMAGE_EXTENSIONS = {".avif", ".gif", ".jpeg", ".jpg", ".png", ".webp"}
 
 
 PAGE_TITLE = "Restaurant Menu"
-CAFE_RASTA_SITE = "erp.caferasta.tz"
-CAFE_RASTA_COMPANY = "CAFE RASTA LIMITED"
 REVISION_META = '<meta name="av-menu-revision" content="default">'
 STYLE_LINK = (
     '<link rel="stylesheet" href="/assets/av_sajha_menu/restaurant-menu/menu.css">'
@@ -44,18 +42,12 @@ class MenuLayout(HTMLParser):
     def __init__(self, markup):
         super().__init__()
         self.ids = []
-        self.menu_attributes = {}
-        self.menu_tag = None
         self.feed(markup)
 
     def handle_starttag(self, tag, attrs):
-        attributes = dict(attrs)
-        element_id = attributes.get("id")
+        element_id = dict(attrs).get("id")
         if element_id in LAYOUT_IDS:
             self.ids.append(element_id)
-        if element_id == "menu-list":
-            self.menu_attributes = attributes
-            self.menu_tag = (tag, *self.getpos())
 
     def is_complete(self):
         return len(self.ids) == len(LAYOUT_IDS) and set(self.ids) == LAYOUT_IDS
@@ -67,37 +59,10 @@ def template_asset(filename):
     ).read_text(encoding="utf-8")
 
 
-def default_cafe_rasta_company(markup):
-    if frappe.local.site != CAFE_RASTA_SITE:
-        return markup
-    layout = MenuLayout(markup)
-    if not layout.is_complete() or "data-menu-company" in layout.menu_attributes:
-        return markup
-    if not frappe.db.exists("Company", CAFE_RASTA_COMPANY):
-        return markup
-    tag, line, column = layout.menu_tag
-    lines = markup.splitlines(keepends=True)
-    position = sum(map(len, lines[: line - 1])) + column + len(tag) + 1
-    return (
-        markup[:position]
-        + f' data-menu-company="{CAFE_RASTA_COMPANY}"'
-        + markup[position:]
-    )
-
-
 def ensure_menu_web_page():
-    existing = frappe.db.exists("Web Page", {"route": MENU_PATH})
-    if existing:
-        if frappe.local.site == CAFE_RASTA_SITE:
-            page = frappe.get_doc("Web Page", existing)
-            markup = page.main_section_html or ""
-            configured = default_cafe_rasta_company(markup)
-            if page.content_type == "HTML" and configured != markup:
-                page.main_section_html = configured
-                page.save(ignore_permissions=True)
+    if frappe.db.exists("Web Page", {"route": MENU_PATH}):
         return
     html = template_asset("index.html").split("<body>", 1)[1].rsplit("</body>", 1)[0]
-    html = default_cafe_rasta_company(html)
     frappe.get_doc(
         {
             "doctype": "Web Page",
@@ -294,15 +259,11 @@ def add_prices(sections, price_list):
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 def get_menu():
-    # Read the saved Web Page. Guest requests cannot select a catalog or price list.
-    page = get_published_menu_page()
-    layout = MenuLayout(page.main_section_html or "") if page else None
-    company = (
-        (layout.menu_attributes.get("data-menu-company") or "").strip()
-        if layout and layout.is_complete()
-        else ""
-    )
-    if not company:
+    # Site configuration selects the public catalog. The request cannot
+    # select a different company or expose a draft from another hierarchy.
+    company = frappe.conf.get("av_sajha_menu_public_company")
+    page = get_published_menu_page() if company else None
+    if not page:
         frappe.throw(
             _("The restaurant menu is not published."), frappe.DoesNotExistError
         )
@@ -324,10 +285,14 @@ def get_menu():
     )
     sections = build_sections(nodes)
     price_list = (
-        layout.menu_attributes.get("data-menu-price-list") or ""
-    ).strip() or "Standard Selling"
+        frappe.conf.get("av_sajha_menu_public_price_list") or "Standard Selling"
+    )
     add_prices(sections, price_list)
     return {
-        "title": page.title if page.title != PAGE_TITLE else company,
+        "title": (
+            page.title
+            if page.title != PAGE_TITLE
+            else (frappe.conf.get("av_sajha_menu_public_title") or company)
+        ),
         "sections": sections,
     }

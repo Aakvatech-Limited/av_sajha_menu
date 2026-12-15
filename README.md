@@ -46,18 +46,7 @@ Run `bench --site ph01-test.local run-tests --app av_sajha_menu`. Re-run first u
 
 The guest page is `https://<site>/restaurant-menu`. Install or migrate the app once to create its editable Web Page record. It uses **Menu Hierarchy Node** for all menu structure and content, and **Item Price** for rates. Finish building or importing the company hierarchy first. Set the title, Menu Description and Image on each Item placement and use **Show on Menu** to control visibility. Turning it off on a group also hides that branch. Product photos must be public local `/files/` image attachments. An Item Category’s photo fills in when its dish has no available photo. Guests can turn on **Show category paths** to see the Sub Category, Super Sub Category and Item Category beneath each dish.
 
-In the Web Page HTML, set `data-menu-company` on the existing element with `id="menu-list"`. Use the exact **Company** name. Set `data-menu-price-list` on that same element to select a public selling list, or omit it to use **Standard Selling**.
-
-```html
-<main id="menu-list" class="menu-list wrap"
-      data-menu-company="CAFE RASTA LIMITED"
-      data-menu-price-list="Standard Selling"
-      aria-label="Restaurant menu"></main>
-```
-
-Only that company's visible hierarchy and current generic **Item Price** rows are served to guests. The page title comes from the Web Page. For items with multiple units, set **Menu Price UOM** on the Item placement. There is no site configuration or legacy write-back requirement.
-
-On the site named `erp.caferasta.tz`, migration fills in the Cafe Rasta company on the menu if that Company exists and the attribute is missing. Existing HTML, CSS and explicitly set company values are preserved. On any other site, enter its Company in the Web Page before syncing.
+To publish, set the site configuration key `av_sajha_menu_public_company` to the exact Company document name. Only that company’s visible hierarchy is served to guests. Optionally set `av_sajha_menu_public_title` for the heading. Publishing this page does not require legacy write-back. The page uses the **Standard Selling** price list by default. Set `av_sajha_menu_public_price_list` to select a different public selling list. Only current, generic **Item Price** rows are used. For items with multiple units, select **Menu Price UOM** on the Item placement so the correct rate appears.
 
 ### Edit the page from Desk
 
