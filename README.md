@@ -40,3 +40,14 @@ Publish checks the preview token again under a transaction lock. Standard legacy
 ## Acceptance on a disposable site
 
 Run `bench --site ph01-test.local run-tests --app av_sajha_menu`. Re-run first use after a clean install and after migration from the actual base. The initial target branch is documentation-only, so the upgrade test starts from an existing Frappe/ERPNext/Sajha Menu site that has never installed the companion. Test a restricted operator against two companies, repeat import with unchanged data, then preview after a legacy reorder and a removed child row. Submit two simultaneous creates with the same sibling name and confirm only one saves. Trigger a failure after Item creation and confirm the request rolled back the new Item, price and node. For legacy publishing, check that reorder and move preserve existing row fields, a competing legacy save is detected, a shared master referenced by another company is protected, and a failing controller leaves both hierarchies unchanged. Verify the Workspace, cards and dashboard as the restricted operator.
+
+
+## Offline restaurant menu
+
+The guest page is `https://<site>/restaurant-menu`. It reads **Menu Hierarchy Node** only. Finish building or importing the company hierarchy first. Set the title and Image on each Item placement and use **Show on Menu** to control visibility. Turning it off on a group also hides that branch. Product photos must be public local `/files/` image attachments.
+
+To publish, set the site configuration key `av_sajha_menu_public_company` to the exact Company document name. Only that company’s visible hierarchy is served to guests. Optionally set `av_sajha_menu_public_title` for the heading. Publishing this page does not require legacy write-back. The page shows the hierarchy’s names and photos. Prices live outside this DocType.
+
+Open the page over HTTPS while online. The first visit downloads the menu and photos. Use **Sync menu** to refresh the device after tree edits. A failed sync keeps the last saved menu. Each browser saves its own copy. Private browsing, clearing site data, or browser storage eviction can clear that copy. Previously downloaded copies may remain readable after the online menu is unpublished.
+
+For acceptance, open the menu while logged out, compare one category and its photos with the Product Hierarchy Tree, then reload with the network disabled. Reconnect, change one Item placement’s title or Image on the test site, and use **Sync menu**. Verify the edit survives a second offline reload. From Desk, catalog operators can open **AV Sajha Menu → Offline Restaurant Menu**.

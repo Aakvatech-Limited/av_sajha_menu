@@ -14,3 +14,5 @@ doc_events = {
     }
     for doctype in ("Category", "Sub Category", "Super Sub Category", "Item Category")
 }
+
+page_renderer = ["av_sajha_menu.offline_menu.RestaurantMenuPage"]
