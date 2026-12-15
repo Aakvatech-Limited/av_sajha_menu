@@ -14,7 +14,7 @@ const source = {
 	[assetRoot + "menu.js"]: ["menu.js", "application/javascript"],
 };
 const image = Buffer.from(
-	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aJ+IAAAAASUVORK5CYII=",
+	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAADklEQVR4AQEDAPz/AP//AwAB/9dKdlMAAAAASUVORK5CYII=",
 	"base64"
 );
 
