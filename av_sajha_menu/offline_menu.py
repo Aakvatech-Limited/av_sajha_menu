@@ -1,5 +1,8 @@
 from collections import defaultdict
+from hashlib import sha256
+from html.parser import HTMLParser
 from pathlib import Path
+from re import IGNORECASE, sub
 from urllib.parse import quote, unquote
 
 import frappe
@@ -18,27 +21,129 @@ WORKER_PATH = "restaurant-menu-worker"
 IMAGE_EXTENSIONS = {".avif", ".gif", ".jpeg", ".jpg", ".png", ".webp"}
 
 
+PAGE_TITLE = "Restaurant Menu"
+REVISION_META = '<meta name="av-menu-revision" content="default">'
+STYLE_LINK = (
+    '<link rel="stylesheet" href="/assets/av_sajha_menu/restaurant-menu/menu.css">'
+)
+LAYOUT_IDS = {
+    "restaurant-title",
+    "status",
+    "sync-menu",
+    "hero-photo",
+    "menu-nav",
+    "menu-options",
+    "show-breadcrumbs",
+    "menu-list",
+}
+
+
+class MenuLayout(HTMLParser):
+    def __init__(self, markup):
+        super().__init__()
+        self.ids = []
+        self.feed(markup)
+
+    def handle_starttag(self, tag, attrs):
+        element_id = dict(attrs).get("id")
+        if element_id in LAYOUT_IDS:
+            self.ids.append(element_id)
+
+    def is_complete(self):
+        return len(self.ids) == len(LAYOUT_IDS) and set(self.ids) == LAYOUT_IDS
+
+
+def template_asset(filename):
+    return Path(
+        frappe.get_app_path("av_sajha_menu", "public", MENU_PATH, filename)
+    ).read_text(encoding="utf-8")
+
+
+def ensure_menu_web_page():
+    if frappe.db.exists("Web Page", {"route": MENU_PATH}):
+        return
+    html = template_asset("index.html").split("<body>", 1)[1].rsplit("</body>", 1)[0]
+    frappe.get_doc(
+        {
+            "doctype": "Web Page",
+            "route": MENU_PATH,
+            "title": PAGE_TITLE,
+            "content_type": "HTML",
+            "main_section_html": html.strip(),
+            "insert_style": 1,
+            "css": template_asset("menu.css"),
+            "published": 1,
+        }
+    ).insert(ignore_permissions=True)
+
+
+def validate_menu_web_page(doc, method=None):
+    if doc.route != MENU_PATH or not doc.published:
+        return
+    if (
+        doc.content_type != "HTML"
+        or not MenuLayout(doc.main_section_html or "").is_complete()
+    ):
+        frappe.throw(
+            _(
+                "The restaurant menu requires HTML content and must keep each menu control ID exactly once."
+            )
+        )
+
+
+def get_published_menu_page():
+    return frappe.db.get_value(
+        "Web Page",
+        {"route": MENU_PATH, "published": 1, "content_type": "HTML"},
+        ["title", "main_section_html", "insert_style", "css"],
+        as_dict=True,
+    )
+
+
+def render_menu_document(page):
+    body = page.main_section_html or ""
+    if not MenuLayout(body).is_complete():
+        return None, None
+    css = (page.css or "") if page.insert_style else ""
+    header, body_and_footer = template_asset("index.html").split("<body>", 1)
+    _, footer = body_and_footer.rsplit("</body>", 1)
+    if css.strip():
+        # Keep any literal closing tag inside the administrator's CSS text.
+        safe_css = sub(r"</style", lambda _: r"<\/style", css, flags=IGNORECASE)
+        header = header.replace(STYLE_LINK, f"<style>{safe_css}</style>")
+    revision = sha256(f"{header}<body>{body}</body>{footer}".encode()).hexdigest()
+    header = header.replace(REVISION_META, REVISION_META.replace("default", revision))
+    return f"{header}<body>{body}</body>{footer}", revision
+
+
 class RestaurantMenuPage(BaseRenderer):
     def can_render(self):
         return self.path in {MENU_PATH, WORKER_PATH}
 
     def render(self):
-        worker = self.path == WORKER_PATH
-        filename = "worker.js" if worker else "index.html"
-        path = frappe.get_app_path("av_sajha_menu", "public", MENU_PATH, filename)
-        response = Response(
-            Path(path).read_bytes(),
-            content_type=(
-                "application/javascript; charset=utf-8"
-                if worker
-                else "text/html; charset=utf-8"
-            ),
+        if self.path == WORKER_PATH:
+            return Response(
+                template_asset("worker.js"),
+                content_type="application/javascript; charset=utf-8",
+                headers={
+                    "Cache-Control": "no-cache",
+                    "X-Content-Type-Options": "nosniff",
+                    "Service-Worker-Allowed": f"/{MENU_PATH}",
+                },
+            )
+        page = get_published_menu_page()
+        html, revision = render_menu_document(page) if page else (None, None)
+        if not html:
+            return Response("The restaurant menu is not published.", status=404)
+        return Response(
+            html,
+            content_type="text/html; charset=utf-8",
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Content-Type-Options": "nosniff",
+                "X-AV-Menu-Revision": revision,
+            },
         )
-        response.headers["Cache-Control"] = "no-cache"
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        if worker:
-            response.headers["Service-Worker-Allowed"] = f"/{MENU_PATH}"
-        return response
 
 
 def public_image(value):
@@ -157,7 +262,8 @@ def get_menu():
     # Site configuration selects the public catalog. The request cannot
     # select a different company or expose a draft from another hierarchy.
     company = frappe.conf.get("av_sajha_menu_public_company")
-    if not company:
+    page = get_published_menu_page() if company else None
+    if not page:
         frappe.throw(
             _("The restaurant menu is not published."), frappe.DoesNotExistError
         )
@@ -183,6 +289,10 @@ def get_menu():
     )
     add_prices(sections, price_list)
     return {
-        "title": frappe.conf.get("av_sajha_menu_public_title") or company,
+        "title": (
+            page.title
+            if page.title != PAGE_TITLE
+            else (frappe.conf.get("av_sajha_menu_public_title") or company)
+        ),
         "sections": sections,
     }

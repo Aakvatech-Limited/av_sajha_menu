@@ -21,13 +21,23 @@ const image = Buffer.from(
 test("downloads, opens offline, refreshes, and keeps a previous copy on failure", async () => {
 	let title = "Grilled Mushroom";
 	let unavailable = false;
+	let revision = "initial";
 	const server = http.createServer(async (request, response) => {
 		const route = request.url;
 		if (source[route]) {
 			const [filename, mime] = source[route];
 			response.setHeader("Content-Type", mime);
 			if (route === "/restaurant-menu-worker") response.setHeader("Service-Worker-Allowed", "/restaurant-menu");
-			response.end(await fs.readFile(path.join(files, filename)));
+			const content = await fs.readFile(path.join(files, filename), "utf8");
+			if (route === "/restaurant-menu") {
+				response.setHeader("X-AV-Menu-Revision", revision);
+				const html = content.replace('name="av-menu-revision" content="default"', 'name="av-menu-revision" content="' + revision + '"');
+				response.end(revision === "edited"
+					? html.replace("</head>", "<style>#restaurant-title { color: rgb(200, 30, 40); }</style></head>")
+					: html);
+			} else {
+				response.end(content);
+			}
 		} else if (route.startsWith("/api/method/")) {
 			response.setHeader("Content-Type", "application/json");
 			response.statusCode = unavailable ? 503 : 200;
@@ -46,8 +56,9 @@ test("downloads, opens offline, refreshes, and keeps a previous copy on failure"
 		}
 	});
 	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-	const browser = await chromium.launch();
+	let browser;
 	try {
+		browser = await chromium.launch({ executablePath: process.env.AV_SAJHA_CHROMIUM_PATH });
 		const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
 		const page = await context.newPage();
 		await page.goto("http://127.0.0.1:" + server.address().port + "/restaurant-menu");
@@ -68,8 +79,11 @@ test("downloads, opens offline, refreshes, and keeps a previous copy on failure"
 
 		await context.setOffline(false);
 		title = "Roasted Mushroom";
+		revision = "edited";
 		await page.getByRole("button", { name: "Sync menu" }).click();
 		await page.getByText(title, { exact: true }).waitFor();
+		await page.waitForFunction(() => document.querySelector('meta[name="av-menu-revision"]').content === "edited");
+		assert.equal(await page.locator("#restaurant-title").evaluate((node) => getComputedStyle(node).color), "rgb(200, 30, 40)");
 		unavailable = true;
 		await page.getByRole("button", { name: "Sync menu" }).click();
 		await page.getByRole("status").filter({ hasText: "Sync failed" }).waitFor();
@@ -78,8 +92,9 @@ test("downloads, opens offline, refreshes, and keeps a previous copy on failure"
 		await page.reload();
 		await page.getByText(title, { exact: true }).waitFor();
 		await page.waitForFunction(() => document.querySelector(".dish-photo")?.naturalWidth > 0);
+		assert.equal(await page.locator("#restaurant-title").evaluate((node) => getComputedStyle(node).color), "rgb(200, 30, 40)");
 	} finally {
-		await browser.close();
+		await browser?.close();
 		server.close();
 	}
 });

@@ -170,11 +170,24 @@
 			" · " + date + (saved.missing ? " · Some photos were unavailable" : "");
 	}
 
+	async function refreshPage() {
+		const response = await fetch("/restaurant-menu", {
+			cache: "no-store",
+			credentials: "omit",
+			headers: { "X-AV-Menu-Refresh": "1" },
+			signal: AbortSignal.timeout?.(12000),
+		});
+		const revision = response.headers.get("X-AV-Menu-Revision");
+		if (!response.ok || !revision) throw new Error("Page refresh failed");
+		const current = document.querySelector('meta[name="av-menu-revision"]').content;
+		if (revision !== current) window.location.reload();
+	}
+
 	async function sync() {
 		if (busy || !navigator.onLine) return;
 		busy = true;
 		syncButton.disabled = true;
-		status.textContent = "Syncing the menu and photos…";
+		status.textContent = "Syncing the menu, photos, and page design…";
 		let failed = false;
 		try {
 			const response = await fetch(API, { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout?.(45000) });
@@ -186,6 +199,12 @@
 			await writeMenu(snapshot);
 			saved = snapshot;
 			render(saved);
+			try {
+				await refreshPage();
+			} catch {
+				failed = true;
+				status.textContent = "Menu saved. The page design couldn’t be refreshed.";
+			}
 		} catch {
 			failed = true;
 			status.textContent = saved ? "Sync failed. Showing the last saved menu." : "The menu couldn’t be saved. Try Sync menu again.";

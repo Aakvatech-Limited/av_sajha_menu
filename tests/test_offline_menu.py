@@ -1,6 +1,7 @@
 import importlib
 import sys
 import unittest
+from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -10,6 +11,9 @@ def load_menu():
     frappe._ = lambda value: value
     frappe.conf = {}
     frappe.get_all = Mock()
+    frappe.get_app_path = lambda *parts: str(Path(*parts))
+    frappe.get_doc = Mock()
+    frappe.db = SimpleNamespace(get_value=Mock(), exists=Mock())
     frappe.DoesNotExistError = LookupError
     frappe.whitelist = lambda **kwargs: lambda fn: fn
     frappe.throw = Mock(side_effect=LookupError)
@@ -52,6 +56,48 @@ class OfflineMenuTest(unittest.TestCase):
         self.menu, self.frappe = MENU, FRAPPE
         self.frappe.conf.clear()
         self.frappe.get_all.reset_mock(side_effect=True)
+        self.frappe.get_doc.reset_mock()
+        self.frappe.db.exists.reset_mock()
+        self.frappe.db.get_value.reset_mock()
+        self.frappe.db.get_value.return_value = SimpleNamespace(title="Restaurant Menu")
+
+    def test_web_page_seed_preserves_existing_edits(self):
+        self.frappe.db.exists.return_value = False
+        self.menu.ensure_menu_web_page()
+        config = self.frappe.get_doc.call_args.args[0]
+        self.assertEqual(config["doctype"], "Web Page")
+        self.assertEqual(config["route"], "restaurant-menu")
+        self.assertTrue(self.menu.MenuLayout(config["main_section_html"]).is_complete())
+        self.frappe.get_doc.return_value.insert.assert_called_once_with(
+            ignore_permissions=True
+        )
+        self.frappe.db.exists.return_value = True
+        self.menu.ensure_menu_web_page()
+        self.frappe.get_doc.assert_called_once()
+
+    def test_renderer_uses_web_page_html_and_css_and_updates_revision(self):
+        template = self.menu.template_asset("index.html")
+        body = template.split("<body>", 1)[1].split("</body>", 1)[0]
+        page = SimpleNamespace(
+            main_section_html=body + '<p class="welcome">Welcome</p>',
+            insert_style=1,
+            css=".welcome { color: green; }",
+        )
+        first, revision = self.menu.render_menu_document(page)
+        self.assertIn("Welcome", first)
+        self.assertIn("<style>.welcome { color: green; }</style>", first)
+        self.assertIn(revision, first)
+        page.css = ".welcome { color: blue; }"
+        self.assertNotEqual(revision, self.menu.render_menu_document(page)[1])
+        page.main_section_html = "<p>Incomplete layout</p>"
+        self.assertEqual(self.menu.render_menu_document(page), (None, None))
+
+    def test_unpublished_web_page_blocks_new_menu_downloads(self):
+        self.frappe.conf["av_sajha_menu_public_company"] = "Cafe Rasta"
+        self.frappe.db.get_value.return_value = None
+        with self.assertRaises(LookupError):
+            self.menu.get_menu()
+        self.frappe.get_all.assert_not_called()
 
     def test_public_menu_is_opt_in(self):
         with self.assertRaises(LookupError):
