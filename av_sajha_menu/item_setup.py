@@ -3,7 +3,7 @@ from pathlib import Path
 import frappe
 
 ITEM_SETUP_PATH = "item-setup"
-ITEM_SETUP_TITLE = "Menu Item Setup"
+ITEM_SETUP_TITLE = "Menu Setup"
 
 
 def item_setup_asset(filename):
@@ -13,7 +13,7 @@ def item_setup_asset(filename):
 
 
 def ensure_item_setup_web_page():
-    """Create the Menu Item Setup Web Page once; later Desk edits are preserved."""
+    """Create the Menu Setup Web Page once; later Desk edits are preserved."""
     if frappe.db.exists("Web Page", {"route": ITEM_SETUP_PATH}):
         return
     frappe.get_doc(
