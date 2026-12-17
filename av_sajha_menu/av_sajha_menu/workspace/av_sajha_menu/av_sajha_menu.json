@@ -32,9 +32,14 @@
    "label": "Offline Restaurant Menu",
    "type": "URL",
    "url": "/restaurant-menu"
+  },
+  {
+   "label": "Menu Setup",
+   "type": "URL",
+   "url": "/menu-setup"
   }
  ],
- "content": "[{\"id\":\"menu-tree\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Product Hierarchy Tree\",\"col\":4}},{\"id\":\"menu-overview\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Menu Hierarchy Overview\",\"col\":4}},{\"id\":\"offline-restaurant-menu\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Offline Restaurant Menu\",\"col\":4}},{\"id\":\"menu-products\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Menu Products\",\"col\":4}},{\"id\":\"menu-groups\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Menu Groups\",\"col\":4}},{\"id\":\"menu-levels\",\"type\":\"chart\",\"data\":{\"chart_name\":\"Menu Hierarchy by Level\",\"col\":12}}]",
+ "content": "[{\"id\":\"menu-tree\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Product Hierarchy Tree\",\"col\":4}},{\"id\":\"menu-overview\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Menu Hierarchy Overview\",\"col\":4}},{\"id\":\"offline-restaurant-menu\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Offline Restaurant Menu\",\"col\":4}},{\"id\":\"menu-setup\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Menu Setup\",\"col\":4}},{\"id\":\"menu-products\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Menu Products\",\"col\":4}},{\"id\":\"menu-groups\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Menu Groups\",\"col\":4}},{\"id\":\"menu-levels\",\"type\":\"chart\",\"data\":{\"chart_name\":\"Menu Hierarchy by Level\",\"col\":12}}]",
  "charts": [
   {
    "chart_name": "Menu Hierarchy by Level",
