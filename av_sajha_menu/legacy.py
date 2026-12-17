@@ -1,5 +1,7 @@
+from collections import defaultdict
 from hashlib import sha256
 from json import dumps
+from uuid import uuid4
 
 import frappe
 from frappe import _
@@ -7,6 +9,7 @@ from frappe.utils import cint
 
 from av_sajha_menu.av_sajha_menu.doctype.menu_hierarchy_node.menu_hierarchy_node import (
     DISPLAY_FIELDS,
+    LEVELS,
     NODE,
     check_company,
     lock_tree,
@@ -95,7 +98,14 @@ def display(row, master):
 
 
 def collect(
-    company, *, sources=None, excluded=(), audit_orphans=True, edges=None, lock=False
+    company,
+    *,
+    sources=None,
+    excluded=(),
+    audit_orphans=True,
+    edges=None,
+    lock=False,
+    orphan_warnings=None,
 ):
     entries, issues, seen, sibling_keys = [], [], set(), set()
     edges = edges or legacy_edges()
@@ -178,7 +188,8 @@ def collect(
         names = frappe.get_list(
             doctype, filters={"company": company}, pluck="name", limit_page_length=0
         )
-        issues.extend(
+        report = issues if orphan_warnings is None else orphan_warnings
+        report.extend(
             _("Unreferenced {0}: {1}.").format(doctype, name)
             for name in names
             if (doctype, name) not in seen
@@ -186,137 +197,240 @@ def collect(
     return entries, issues, unscoped
 
 
+PARENT = "parent_menu_hierarchy_node"
+IMPORT_FIELDS = (
+    "legacy_doctype",
+    "legacy_master",
+    "legacy_path",
+    "legacy_row",
+    "legacy_category_type",
+    "node_title",
+    "item",
+    "sort_order",
+    *DISPLAY_FIELDS,
+)
+
+
+def fingerprint(value):
+    return sha256(dumps(value, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def match_imported_paths(rows, entries):
+    """Keep the local node ID when a legacy placement moves."""
+    remaining = {row.name: row for row in rows if row.legacy_path}
+    matches = {}
+    by_path = {row.legacy_path: row for row in remaining.values()}
+    for entry in entries:
+        key = entry["legacy_path"]
+        row = by_path.get(key)
+        if row and row.name in remaining:
+            matches[key] = remaining.pop(row.name)
+
+    for field in ("legacy_row", "legacy_master"):
+        local, legacy = defaultdict(list), defaultdict(list)
+        for row in remaining.values():
+            if row.get(field):
+                local[(row.legacy_doctype, row.get(field))].append(row)
+        for entry in entries:
+            if entry[field] and entry["legacy_path"] not in matches:
+                legacy[(entry["legacy_doctype"], entry[field])].append(entry)
+        for identity, old in local.items():
+            new = legacy.get(identity, [])
+            if len(old) == len(new) == 1:
+                matches[new[0]["legacy_path"]] = remaining.pop(old[0].name)
+    return matches, list(remaining.values())
+
+
+def plan_import(company, root, rows, entries):
+    matches, removals = match_imported_paths(rows, entries)
+    removal_names = {row.name for row in removals}
+    local_siblings = {
+        (row.get(PARENT), sibling_key(company, row.get(PARENT), row.node_title)): row
+        for row in rows
+        if not row.legacy_path and row.level != "Company"
+    }
+    issues = []
+    for row in local_siblings.values():
+        if row.get(PARENT) in removal_names:
+            issues.append(
+                _("Move or remove local-only node {0} before importing.").format(
+                    row.node_title
+                )
+            )
+    paths = [row.legacy_path for row in rows if row.legacy_path]
+    if len(paths) != len(set(paths)):
+        issues.append(_("Multiple tree nodes claim the same legacy path."))
+
+    creates, updates, notes = [], [], []
+    for entry in entries:
+        key = entry["legacy_path"]
+        parent_key = entry["parent_key"]
+        linked_parent = matches.get(parent_key)
+        parent = (
+            linked_parent.name if linked_parent else (root if not parent_key else None)
+        )
+        existing = matches.get(key)
+        title = entry["node_title"]
+        if parent and (parent, sibling_key(company, parent, title)) in local_siblings:
+            issues.append(
+                _("A local-only sibling already uses the name {0}.").format(title)
+            )
+        if not existing:
+            creates.append(key)
+            notes.append(_("Create {0}.").format(title))
+            continue
+        if existing.level != entry["legacy_doctype"]:
+            issues.append(
+                _("Legacy level differs for node {0}.").format(existing.node_title)
+            )
+        changed = [
+            field
+            for field in IMPORT_FIELDS
+            if (existing.get(field) or "") != (entry.get(field) or "")
+        ]
+        moved = (existing.get(PARENT) or "") != (parent or "")
+        if moved:
+            changed.append("parent")
+        if changed:
+            updates.append((key, moved or "node_title" in changed))
+            notes.append(_("Update {0}: {1}.").format(title, ", ".join(changed)))
+
+    removals.sort(key=lambda row: LEVELS.index(row.level), reverse=True)
+    notes.extend(
+        _("Remove menu placement {0}.").format(row.node_title) for row in removals
+    )
+    return matches, creates, updates, removals, notes, issues
+
+
+def load_import_rows(company, lock):
+    fields = ["name", "level", PARENT, *IMPORT_FIELDS]
+    if not lock:
+        return frappe.get_list(
+            NODE, filters={"company": company}, fields=fields, limit_page_length=0
+        )
+    rows = frappe.db.get_values(
+        NODE, {"company": company}, fields, as_dict=True, for_update=True
+    )
+    for row in rows:
+        frappe.has_permission(NODE, "read", doc=row.name, throw=True)
+    return rows
+
+
+def retired_categories(company, state, lock):
+    retired = []
+    for name in state.get("retired", []):
+        if not frappe.db.get_value(
+            "Category", {"name": name, "company": company}, "name", for_update=lock
+        ):
+            continue
+        category = frappe.get_doc("Category", name, for_update=lock)
+        category.check_permission("read")
+        if not (
+            category.get("todisplay")
+            or category.get("mobile_display")
+            or category.get("sub_category")
+        ):
+            retired.append(name)
+    return retired
+
+
+def apply_import(company, root, entries, matches, updates, removals):
+    root = root or create_root(company)
+    update_keys = {key for key, _structural in updates}
+    # Free sibling names before renamed or moved placements take their final slots.
+    temporary = [matches[key] for key, structural in updates if structural] + removals
+    for row in temporary:
+        doc = frappe.get_doc(NODE, row.name, for_update=True)
+        doc.node_title = uuid4().hex
+        doc.save()
+
+    names = {}
+    for entry in entries:
+        key = entry["legacy_path"]
+        existing = matches.get(key)
+        parent = names[entry["parent_key"]] if entry["parent_key"] else root
+        values = {field: entry[field] for field in IMPORT_FIELDS}
+        values[PARENT] = parent
+        if not existing:
+            doc = frappe.get_doc({"doctype": NODE, "company": company, **values})
+            doc.flags.legacy_import = True
+            doc.insert()
+            names[key] = doc.name
+            continue
+        names[key] = existing.name
+        if key in update_keys:
+            doc = frappe.get_doc(NODE, existing.name, for_update=True)
+            doc.flags.legacy_import = True
+            doc.update(values)
+            doc.save()
+
+    for row in removals:
+        frappe.delete_doc(NODE, row.name)
+    return root
+
+
 @frappe.whitelist(methods=["POST"])
-def import_hierarchy(company, apply=0, preview_token=None):
-    # A full reconciliation requires an operator who can inspect all legacy rows in the company.
+def import_hierarchy(company, apply=0, preview_token=None, review_tree_changes=0):
     frappe.only_for("System Manager")
     check_company(company)
     frappe.has_permission(NODE, "read", throw=True)
-    if cint(apply):
-        frappe.has_permission(NODE, "create", throw=True)
+    apply = bool(cint(apply))
+    review = bool(cint(review_tree_changes))
+    if apply:
         lock_tree()
     edges = verify_legacy_schema()
     root_state = frappe.db.get_value(
         NODE,
         {"company": company, "level": "Company"},
         "legacy_sync_state",
-        for_update=bool(cint(apply)),
+        for_update=apply,
     )
     state = frappe.parse_json(root_state) if root_state else {}
-    if cint(apply) and state.get("snapshot"):
-        frappe.throw(
-            _(
-                "This company has started publishing. Use Legacy Sync to reconcile changes."
-            )
-        )
+    retired = retired_categories(company, state, apply)
+    warnings = []
     entries, issues, unscoped = collect(
-        company, excluded=state.get("retired", []), edges=edges, lock=bool(cint(apply))
+        company, excluded=retired, edges=edges, lock=apply, orphan_warnings=warnings
     )
-    rows = frappe.get_list(
-        NODE,
-        filters={"company": company},
-        limit_page_length=0,
-        fields=[
-            "name",
-            "level",
-            "parent_menu_hierarchy_node",
-            "sibling_key",
-            "legacy_path",
-            "legacy_doctype",
-            "legacy_master",
-            "node_title",
-            "item",
-            "sort_order",
-            *DISPLAY_FIELDS,
-        ],
+    rows = sorted(load_import_rows(company, apply), key=lambda row: row.name)
+    root = next((row.name for row in rows if row.level == "Company"), None)
+    matches, creates, updates, removals, changes, conflicts = plan_import(
+        company, root, rows, entries
     )
-    roots = [row.name for row in rows if row.level == "Company"]
-    root = roots[0] if roots else None
-    by_key, by_sibling = {}, {row.sibling_key: row for row in rows}
-    for row in rows:
-        if row.legacy_path:
-            if row.legacy_path in by_key:
-                issues.append(
-                    _("Duplicate imported path for node {0}.").format(row.name)
-                )
-            by_key[row.legacy_path] = row
-    proposed_keys = {entry["legacy_path"] for entry in entries}
-    issues.extend(
-        _("Legacy path no longer exists for node {0}.").format(row.name)
-        for key, row in by_key.items()
-        if key not in proposed_keys
-    )
-
-    pending = []
-    for entry in entries:
-        key = entry["legacy_path"]
-        parent_key = entry["parent_key"]
-        parent_row = by_key.get(parent_key)
-        parent_name = (
-            parent_row.name if parent_row else (root if not parent_key else None)
-        )
-        existing = by_key.get(key)
-        if existing:
-            changed = [
-                field
-                for field in (
-                    "legacy_doctype",
-                    "legacy_master",
-                    "node_title",
-                    "item",
-                    "sort_order",
-                    *DISPLAY_FIELDS,
-                )
-                if (existing.get(field) or "") != (entry.get(field) or "")
-            ]
-            if parent_name != existing.parent_menu_hierarchy_node:
-                changed.append("parent")
-            if changed:
-                issues.append(
-                    _("Review drift on node {0} ({1}).").format(
-                        existing.name, ", ".join(changed)
-                    )
-                )
-        elif (
-            parent_name
-            and sibling_key(company, parent_name, entry["node_title"]) in by_sibling
-        ):
-            issues.append(
-                _("Existing local sibling matches {0}.").format(entry["node_title"])
+    issues = [*issues, *conflicts]
+    if (updates or removals) and not review:
+        issues.append(
+            _(
+                "Review updates and removals before replacing tree placements from Sajha Menu."
             )
-        else:
-            pending.append(entry)
-    token = sha256(dumps([company, entries], sort_keys=True).encode()).hexdigest()
+        )
+    token = fingerprint([company, entries, rows, retired, state, review])
     result = {
         "preview_token": token,
-        "matched": len(entries) - len(pending),
-        "pending": len(pending),
+        "pending": len(creates),
+        "update_count": len(updates),
+        "remove_count": len(removals),
         "issues": issues,
+        "warnings": warnings,
+        "changes": changes,
         "unscoped_masters": unscoped,
-        "created": 0,
+        "applied": False,
     }
-    if not cint(apply) or issues or not pending:
+    if not apply or issues:
         return result
     if token != preview_token:
-        frappe.throw(
-            _("The legacy hierarchy changed. Preview it again before importing.")
+        frappe.throw(_("The hierarchy changed. Preview it again before importing."))
+    if creates or updates or removals:
+        root = apply_import(company, root, entries, matches, updates, removals)
+    if root:
+        frappe.has_permission(NODE, "write", doc=root, throw=True)
+        frappe.db.set_value(
+            NODE,
+            root,
+            "legacy_sync_state",
+            frappe.as_json(
+                {"snapshot": fingerprint(entries), "retired": sorted(retired)}
+            ),
+            update_modified=False,
         )
-
-    root = root or create_root(company)
-    names = {key: row.name for key, row in by_key.items()}
-    for entry in pending:
-        data = dict(entry)
-        parent_key = data.pop("parent_key")
-        node = frappe.get_doc(
-            {
-                **data,
-                "doctype": NODE,
-                "company": company,
-                "parent_menu_hierarchy_node": names[parent_key] if parent_key else root,
-            }
-        )
-        node.flags.legacy_import = True
-        node.insert()
-        names[node.legacy_path] = node.name
-    result["created"] = len(pending)
+    result["applied"] = True
     return result

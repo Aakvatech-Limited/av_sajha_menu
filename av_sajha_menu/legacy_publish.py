@@ -1,6 +1,4 @@
 from collections import defaultdict
-from hashlib import sha256
-from json import dumps
 
 import frappe
 from frappe import _
@@ -18,6 +16,7 @@ from av_sajha_menu.legacy import (
     TITLE_FIELDS,
     collect,
     display,
+    fingerprint,
     path_key,
     verify_legacy_schema,
 )
@@ -38,10 +37,6 @@ NODE_FIELDS = (
     "legacy_category_type",
     *DISPLAY_FIELDS,
 )
-
-
-def fingerprint(value):
-    return sha256(dumps(value, sort_keys=True, default=str).encode()).hexdigest()
 
 
 def sync_nodes(company, lock):
@@ -96,7 +91,7 @@ def examine(rows, current, state, review_legacy_changes):
     }
 
 
-def check_group_write(doc, active_rows, edge, lock):
+def has_outside_references(doc, active_rows, edge, lock):
     """A legacy child table belongs to its master, even if several paths expose it."""
     _owner, _table_field, link_field, _target, child_type = edge
     refs = frappe.db.get_values(
@@ -106,10 +101,14 @@ def check_group_write(doc, active_rows, edge, lock):
         for_update=lock,
         as_dict=True,
     )
-    if any(
+    return any(
         (row.parenttype, row.parentfield, row.parent, row.name) not in active_rows
         for row in refs
-    ):
+    )
+
+
+def check_group_write(doc, active_rows, edge, lock):
+    if has_outside_references(doc, active_rows, edge, lock):
         frappe.throw(
             _(
                 "Legacy master {0} is also referenced outside this company hierarchy. Duplicate it before changing it."
@@ -260,6 +259,40 @@ class Publisher:
             # Stable preview reference. No draft masters are saved during a preview.
             return frappe._dict(values, name=node.name)
         return frappe.get_doc(values).insert()
+
+    def remove_moved_rows_from_detached_parents(self, placements, desired_groups):
+        obsolete = defaultdict(set)
+        for node in self.rows:
+            old = self.old_row(node)
+            if not old or old.parenttype not in self.incoming:
+                continue
+            key = (old.parenttype, old.parent)
+            target = placements.get(node.parent_menu_hierarchy_node)
+            if target and target[0] != old.parent and key not in desired_groups:
+                obsolete[key].add(old.name)
+
+        for (doctype, name), names in obsolete.items():
+            master = self.docs[doctype, name]
+            if has_outside_references(
+                master, self.active_rows, self.incoming[doctype], self.lock
+            ):
+                continue
+            master.check_permission("write")
+            self.notes.append(
+                _("Remove moved links from detached legacy master {0}.").format(name)
+            )
+            table = self.outgoing[doctype][1]
+            if self.lock:
+                master.set(
+                    table, [row for row in master.get(table) if row.name not in names]
+                )
+                master.save()
+                if any(row.name in names for row in master.get(table)):
+                    frappe.throw(
+                        _("The legacy controller kept obsolete links on {0}.").format(
+                            name
+                        )
+                    )
 
     def run(self, root):
         desired_groups = {}
@@ -440,6 +473,7 @@ class Publisher:
                         )
                     }
 
+        self.remove_moved_rows_from_detached_parents(placements, desired_groups)
         retired = set(self.state.get("retired", []))
         for entry in self.current.values():
             if (

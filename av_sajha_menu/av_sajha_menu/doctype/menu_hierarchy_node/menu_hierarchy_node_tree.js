@@ -33,27 +33,31 @@
 	}
 
 	function previewImport() {
-		frappe.prompt([field("company", "Company", "Company", 1)], async ({ company }) => {
+		frappe.prompt([
+			field("company", "Company", "Company", 1),
+			{ fieldname: "review_tree_changes", fieldtype: "Check",
+				label: __("Review updates and removals in the tree") },
+		], async (args) => {
 			const method = "av_sajha_menu.legacy.import_hierarchy";
 			const report = (result) => {
 				const lines = [
-					__("Matched {0}, pending {1}, created {2}.", [result.matched, result.pending, result.created]),
-					...result.issues,
+					__("Create {0}, update {1}, remove {2}.", [result.pending, result.update_count, result.remove_count]),
+					...result.issues, ...result.changes, ...result.warnings,
 				];
 				if (result.unscoped_masters.length) {
 					lines.push(__("No company-level orphan check for {0}.", [result.unscoped_masters.join(", ")]));
 				}
 				return lines.map((line) => frappe.utils.escape_html(line)).join("<br>");
 			};
-			const preview = await call(method, { company });
+			const preview = await call(method, args);
 			const message = report(preview);
-			if (preview.issues.length || !preview.pending) {
+			if (preview.issues.length || !(preview.pending || preview.update_count || preview.remove_count)) {
 				frappe.msgprint(message);
 				return;
 			}
 			frappe.confirm(message + "<br>" + __("Import these entries?"), async () => {
 				frappe.msgprint(report(await call(method, {
-					company, apply: 1, preview_token: preview.preview_token,
+					...args, apply: 1, preview_token: preview.preview_token,
 				})));
 				refresh();
 			});
@@ -102,38 +106,25 @@
 		root_label: "Companies",
 		get_tree_root: false,
 		get_tree_nodes: api + "children",
-		disable_add_node: true,
-		do_not_setup_menu: true,
+		add_tree_node: api + "add_tree_node",
+		extend_toolbar: true,
+		fields: [
+			{ fieldname: "is_group", fieldtype: "Check", hidden: 1 },
+			field("company", "Company (for a new root)", "Company"),
+			field("node_title", "Display Name"),
+			field("item", "ERPNext Item (for a product)", "Item"),
+		],
 		filters: [field("company", "Company", "Company")],
 		get_label: (node) => frappe.utils.escape_html(node.title || __(node.label)),
 		onload(tree) {
 			tree.root_value = "Companies";
 			tree.make_tree();
-			tree.page.add_inner_button(__("Search"), () => {
-				frappe.prompt([field("node", "Product Hierarchy Node", doctype, 1)],
-					({ node }) => frappe.set_route("Form", doctype, node), __("Search Product Hierarchy"));
-			});
-			tree.page.add_inner_button(__("Refresh"), refresh);
-			if (tree.can_create) {
-				tree.page.add_inner_button(__("Add Company"), () => {
-					frappe.prompt([field("company", "Company", "Company", 1)], async ({ company }) => {
-						await call("create_root", { company });
-						refresh();
-					}, __("Add Company"));
-				});
-			}
 			if (frappe.user.has_role("System Manager")) {
 				tree.page.add_inner_button(__("Preview Legacy Import"), previewImport);
 				tree.page.add_inner_button(__("Preview Legacy Publish"), previewPublish);
 			}
 		},
 		toolbar: [
-			{ label: __("Open"), condition: realNode,
-				click: (node) => frappe.set_route("Form", doctype, node.label) },
-			{ label: __("Add Child"), condition: (node) => canCreate(node) && node.expandable,
-				click: (node) => frappe.new_doc(doctype, {
-					company: node.data.company, parent_menu_hierarchy_node: node.label,
-				}) },
 			{ label: __("Create ERPNext Item"), condition: (node) => canCreate(node) &&
 				node.data.level === "Item Category" && frappe.model.can_create("Item"),
 				click: (node) => addProduct(node.label) },
@@ -151,9 +142,6 @@
 			{ label: __("Move Down"), condition: canWrite, click: async (node) => {
 				await call("reorder", { node: node.label, direction: "down" }); refresh();
 			} },
-			{ label: __("Remove"), condition: (node) => realNode(node) &&
-				node.data.level !== "Company" && frappe.model.can_delete(doctype),
-			click: (node) => frappe.model.delete_doc(doctype, node.label, refresh) },
 		],
 	};
 })();
