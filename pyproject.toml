@@ -4,7 +4,7 @@ build-backend = "flit_core.buildapi"
 
 [project]
 name = "av_sajha_menu"
-version = "0.1.0"
+version = "15.0.0"
 description = "Company-scoped product hierarchy for Sajha Menu and ERPNext"
 authors = [{name = "Aakvatech Limited", email = "info@aakvatech.com"}]
 readme = "README.md"
