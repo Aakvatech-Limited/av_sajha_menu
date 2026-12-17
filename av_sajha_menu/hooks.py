@@ -19,7 +19,13 @@ doc_events["Web Page"] = {
     "validate": "av_sajha_menu.offline_menu.validate_menu_web_page"
 }
 
-after_install = "av_sajha_menu.offline_menu.ensure_menu_web_page"
-after_migrate = "av_sajha_menu.offline_menu.ensure_menu_web_page"
+after_install = [
+    "av_sajha_menu.offline_menu.ensure_menu_web_page",
+    "av_sajha_menu.item_setup.ensure_item_setup_web_page",
+]
+after_migrate = [
+    "av_sajha_menu.offline_menu.ensure_menu_web_page",
+    "av_sajha_menu.item_setup.ensure_item_setup_web_page",
+]
 
 page_renderer = ["av_sajha_menu.offline_menu.RestaurantMenuPage"]
