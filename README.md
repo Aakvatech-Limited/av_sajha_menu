@@ -62,7 +62,7 @@ For acceptance, open the menu while logged out, compare one category and its pho
 
 ## Menu setup page
 
-The staff page is `https://<site>/item-setup`. Install or migrate the app once to create its Web Page record, **Menu Setup**. Users must be logged in; guests see a login link. The page works through the standard Frappe REST API, so each user's own DocType permissions apply to every record it reads or writes.
+The staff page is `https://<site>/menu-setup`. Install or migrate the app once to create its Web Page record, **Menu Setup**. Users must be logged in; guests see a login link. The page works through the standard Frappe REST API, so each user's own DocType permissions apply to every record it reads or writes.
 
 In one form, the page:
 
@@ -75,4 +75,4 @@ The page shows a review of the planned changes before it saves. Steps run in ord
 
 The page needs the Sajha Menu DocTypes **Category**, **Sub Category**, **Super Sub Category**, **Item Category** and **Restaurant names**, and the Item fields `is_food_recipe` and `is_bom_recipe`. It writes these legacy records directly. When write-back is enabled, its saves are covered by the legacy write guard. To bring placements made here into the Product Hierarchy Tree, use **Preview Legacy Import**.
 
-To edit the page, open **Website → Web Page → Menu Setup**. The shipped HTML, CSS and JavaScript are in `av_sajha_menu/public/item-setup/`. Install and migration create the record only when no Web Page uses the route `item-setup`, so existing Desk edits are preserved. To restore the shipped version, delete the record and run `bench --site <site> migrate`.
+To edit the page, open **Website → Web Page → Menu Setup**. The shipped HTML, CSS and JavaScript are in `av_sajha_menu/public/menu-setup/`. Install and migration create the record only when no Web Page uses the route `menu-setup`, so existing Desk edits are preserved. To restore the shipped version, delete the record and run `bench --site <site> migrate`.
