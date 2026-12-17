@@ -1,0 +1,173 @@
+<div id="isu">
+  <div class="isu-head">
+    <h1>Menu Item Setup</h1>
+    <p>Create the item, its menu hierarchy and restaurant menus in one go. Anything that already exists is picked up automatically; anything new is created for you.</p>
+  </div>
+
+  <div id="isu-guest" class="isu-card isu-hidden">
+    <p>Please <a href="/login?redirect-to=/item-setup">log in</a> to use this page.</p>
+  </div>
+
+  <div id="isu-main">
+    <!-- 1. ITEM -->
+    <div class="isu-card">
+      <div class="isu-card-title"><span class="isu-num">1</span> Item</div>
+
+      <label class="isu-check"><input type="checkbox" id="isu-existing"> Is existing item</label>
+
+      <div id="isu-existing-box" class="isu-hidden">
+        <div class="isu-grid">
+          <div class="isu-field">
+            <label>Item <span class="isu-req">*</span></label>
+            <div class="isu-link" id="lf-item"></div>
+          </div>
+          <div class="isu-field" id="isu-item-preview"></div>
+        </div>
+      </div>
+
+      <div id="isu-new-box">
+        <div class="isu-grid">
+          <div class="isu-field">
+            <label>Item Code <span class="isu-req">*</span></label>
+            <input type="text" id="isu-item-code" class="isu-input" autocomplete="off">
+            <div class="isu-hint" id="isu-item-code-hint"></div>
+          </div>
+          <div class="isu-field">
+            <label>Item Name <small>(same as Item Code)</small></label>
+            <input type="text" id="isu-item-name" class="isu-input" readonly tabindex="-1">
+          </div>
+          <div class="isu-field">
+            <label>Item Group <span class="isu-req">*</span></label>
+            <div class="isu-link" id="lf-item-group"></div>
+          </div>
+          <div class="isu-field">
+            <label>Default Unit of Measure <span class="isu-req">*</span></label>
+            <div class="isu-link" id="lf-uom"></div>
+          </div>
+          <div class="isu-field">
+            <label>Default Tax Template</label>
+            <div class="isu-link" id="lf-tax"></div>
+          </div>
+          <div class="isu-field">
+            <label>Valuation Rate</label>
+            <input type="number" id="isu-valuation" class="isu-input" min="0" step="any">
+          </div>
+          <div class="isu-field">
+            <label class="isu-check isu-check-inline"><input type="checkbox" id="isu-stock" checked> Maintain Stock</label>
+          </div>
+        </div>
+
+        <div class="isu-sub">
+          <div class="isu-sub-title">UOM Conversions <small>(optional, e.g. 1 Crate = 24 Nos)</small></div>
+          <table class="isu-table">
+            <thead><tr><th>UOM</th><th style="width:180px">Conversion Factor</th><th style="width:40px"></th></tr></thead>
+            <tbody id="isu-uom-rows"></tbody>
+          </table>
+          <button type="button" class="isu-btn isu-btn-light isu-btn-sm" id="isu-add-uom">+ Add row</button>
+        </div>
+      </div>
+
+      <div class="isu-sub isu-mt">
+        <div class="isu-recipe-flags">
+          <label class="isu-check"><input type="checkbox" id="isu-food-recipe"> Is Food Recipe</label>
+          <label class="isu-check"><input type="checkbox" id="isu-bom-recipe"> Is BOM Recipe</label>
+        </div>
+        <div id="isu-bom-box" class="isu-bom-box isu-hidden">
+          <div class="isu-sub-title">Recipe Ingredients <small>(quantities for 1 unit of the item)</small></div>
+          <div class="isu-hint" id="isu-bom-hint"></div>
+          <table class="isu-table">
+            <thead><tr><th style="width:44px">No.</th><th>Item Code <span class="isu-req">*</span></th><th style="width:130px">Qty <span class="isu-req">*</span></th><th style="width:160px">UOM <span class="isu-req">*</span></th><th style="width:40px"></th></tr></thead>
+            <tbody id="isu-bom-rows"></tbody>
+          </table>
+          <button type="button" class="isu-btn isu-btn-light isu-btn-sm" id="isu-add-bom">+ Add ingredient</button>
+        </div>
+      </div>
+
+      <div class="isu-grid isu-mt">
+        <div class="isu-field">
+          <label>Selling Price <span class="isu-req">*</span></label>
+          <input type="number" id="isu-price" class="isu-input" min="0" step="any">
+          <div class="isu-hint" id="isu-price-hint"></div>
+        </div>
+        <div class="isu-field">
+          <label>Price List</label>
+          <select id="isu-price-list" class="isu-input"></select>
+        </div>
+        <div class="isu-field">
+          <label>Image <span id="isu-img-req" class="isu-req isu-hidden">*</span></label>
+          <div class="isu-image">
+            <img id="isu-img-preview" class="isu-hidden" alt="">
+            <input type="file" id="isu-image" accept="image/*">
+          </div>
+          <div class="isu-hint">Also used for any new Item Category / Super Sub / Sub Category that has no image of its own.</div>
+        </div>
+        <div class="isu-field isu-hidden" id="isu-company-box">
+          <label>Company</label>
+          <select id="isu-company" class="isu-input"></select>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. MENU HIERARCHY -->
+    <div class="isu-card">
+      <div class="isu-card-title"><span class="isu-num">2</span> Menu Placement</div>
+
+      <label class="isu-check"><input type="checkbox" id="isu-auto-ic" checked> Auto create Item Category (same name as item)</label>
+
+      <div class="isu-chain">
+        <div class="isu-field">
+          <label>Item Category <span class="isu-req">*</span></label>
+          <div class="isu-link" id="lf-ic"></div>
+        </div>
+        <div class="isu-arrow">&#8595; belongs to</div>
+        <div class="isu-field">
+          <label>Super Sub Category</label>
+          <div class="isu-link" id="lf-ssc"></div>
+          <div class="isu-extra isu-hidden" id="isu-ssc-img-box">
+            <label>Image for new Super Sub Category <small>(optional)</small></label>
+            <input type="file" id="isu-ssc-img" accept="image/*">
+          </div>
+        </div>
+        <div class="isu-arrow">&#8595; belongs to</div>
+        <div class="isu-field">
+          <label>Sub Category</label>
+          <div class="isu-link" id="lf-sc"></div>
+          <div class="isu-extra isu-hidden" id="isu-sc-img-box">
+            <label>Image for new Sub Category <small>(optional)</small></label>
+            <input type="file" id="isu-sc-img" accept="image/*">
+          </div>
+        </div>
+        <div class="isu-arrow">&#8595; belongs to</div>
+        <div class="isu-field">
+          <label>Category</label>
+          <div class="isu-link" id="lf-cat"></div>
+          <div class="isu-extra isu-hidden" id="isu-cat-type-box">
+            <label>Type for new Category</label>
+            <select id="isu-cat-type" class="isu-input"><option>Food</option><option>Bar</option></select>
+          </div>
+        </div>
+      </div>
+      <div class="isu-hint">Pick an existing record and the levels above it fill in automatically. Type a new name and it is created when you save.</div>
+    </div>
+
+    <!-- 3. RESTAURANTS -->
+    <div class="isu-card">
+      <div class="isu-card-title"><span class="isu-num">3</span> Add to Restaurant Menus</div>
+      <div id="isu-restaurants" class="isu-rest-list"><span class="isu-muted">Loading&hellip;</span></div>
+    </div>
+
+    <div class="isu-actions">
+      <button type="button" class="isu-btn isu-btn-light" id="isu-reset">Clear form</button>
+      <button type="button" class="isu-btn isu-btn-primary" id="isu-save">Review &amp; Save</button>
+    </div>
+  </div>
+
+  <!-- review / progress modal -->
+  <div id="isu-modal" class="isu-modal isu-hidden">
+    <div class="isu-modal-box">
+      <div class="isu-modal-title" id="isu-modal-title">Review</div>
+      <div id="isu-modal-body"></div>
+      <div class="isu-modal-actions" id="isu-modal-actions"></div>
+    </div>
+  </div>
+</div>
