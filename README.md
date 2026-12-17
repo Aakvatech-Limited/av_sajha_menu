@@ -63,3 +63,20 @@ Keep the existing menu element IDs in your HTML so the app can fill the menu and
 Open the page over HTTPS while online. The first visit downloads the menu and photos. Use **Sync menu** to refresh the device after tree or Web Page edits. Guests receive updated HTML and CSS on sync. Previously saved devices can continue showing the earlier design while offline. A failed sync keeps the last saved menu. Each browser saves its own copy. Private browsing, clearing site data, or browser storage eviction can clear that copy. Previously downloaded copies may remain readable after the online menu is unpublished.
 
 For acceptance, open the menu while logged out, compare one category and its photos with the Product Hierarchy Tree, then reload with the network disabled. Reconnect, change one Item placement’s title or Image and edit the Web Page CSS, then use **Sync menu**. Verify the edit survives a second offline reload. From Desk, catalog operators can open **AV Sajha Menu → Offline Restaurant Menu**.
+
+## Menu setup page
+
+The staff page is `https://<site>/menu-setup`. Install or migrate the app once to create its Web Page record, **Menu Setup**. Users must be logged in; guests see a login link. The page works through the standard Frappe REST API, so each user's own DocType permissions apply to every record it reads or writes.
+
+In one form, the page:
+
+1. Creates a new Item or picks an existing one: Item Group, default UOM, optional tax template, valuation rate, Maintain Stock and UOM conversions. It also sets **Is Food Recipe** and **Is BOM Recipe**, and can create and submit a new default BOM from a list of ingredients.
+2. Creates or updates the selling **Item Price** in the chosen Price List.
+3. Places the item in the Sajha Menu Item Category → Super Sub Category → Sub Category → Category chain. It creates any level that does not exist, and an existing record fills in the levels above it.
+4. Adds the Item Category to the selected **Restaurant names** menus.
+
+The page shows a review of the planned changes before it saves. Steps run in order, and a failed step stops the run. Steps already saved stay saved. Pressing Save again skips work that is already done. New categories need an image, from the item image or their own upload. Uploaded images are public files.
+
+The page needs the Sajha Menu DocTypes **Category**, **Sub Category**, **Super Sub Category**, **Item Category** and **Restaurant names**, and the Item fields `is_food_recipe` and `is_bom_recipe`. It writes these legacy records directly. When write-back is enabled, its saves are covered by the legacy write guard. To bring placements made here into the Product Hierarchy Tree, use **Preview Legacy Import**.
+
+To edit the page, open **Website → Web Page → Menu Setup**. The shipped HTML, CSS and JavaScript are in `av_sajha_menu/public/menu-setup/`. Install and migration create the record only when no Web Page uses the route `menu-setup`, so existing Desk edits are preserved. To restore the shipped version, delete the record and run `bench --site <site> migrate`.
