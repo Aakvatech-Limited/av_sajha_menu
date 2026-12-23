@@ -2,7 +2,11 @@ import json
 
 import frappe
 from frappe.core.doctype.user_permission.user_permission import get_user_permissions
+from frappe.query_builder.functions import Coalesce, IfNull
 from frappe.utils import flt
+from pypika.functions import NullIf
+
+from av_sajha_menu.restaurant_setup import get_payment_modes
 
 STOCK_ROLES = {
     "System Manager",
@@ -45,6 +49,74 @@ def check_company(access, company):
         )
 
 
+def get_recent(outlet):
+    """The latest entries recorded for a restaurant, newest first."""
+    rows = []
+    for doctype, value in (
+        ("Purchase Invoice", "grand_total"),
+        ("Stock Entry", "value_difference"),
+        ("Stock Reconciliation", "difference_amount"),
+    ):
+        fields = ["name", "docstatus", "creation", f"{value} as value"]
+        if doctype == "Stock Entry":
+            fields.append("purpose")
+        for row in frappe.get_all(
+            doctype,
+            filters={"av_outlet": outlet, "docstatus": ["<", 2]},
+            fields=fields,
+            order_by="creation desc",
+            limit=10,
+        ):
+            row.doctype = doctype
+            if doctype == "Purchase Invoice":
+                row.kind = "Bought"
+            elif doctype == "Stock Reconciliation":
+                row.kind = "Counted"
+            else:
+                issued = row.pop("purpose") == "Material Issue"
+                row.kind = "Lost" if issued else "Found"
+                row.value = abs(flt(row.value))
+            rows.append(row)
+    return sorted(rows, key=lambda row: row.creation, reverse=True)[:10]
+
+
+def get_items(store, what, txt=None, group=None):
+    """Stock items with their quantity and best known cost in the store room."""
+    item = frappe.qb.DocType("Item")
+    stock = frappe.qb.DocType("Bin")
+    query = (
+        frappe.qb.from_(item)
+        .left_join(stock)
+        .on((stock.item_code == item.name) & (stock.warehouse == store))
+        .select(
+            item.name.as_("code"),
+            item.item_name,
+            item.item_group,
+            item.stock_uom.as_("uom"),
+            IfNull(stock.actual_qty, 0).as_("qty"),
+            Coalesce(
+                NullIf(stock.valuation_rate, 0),
+                NullIf(item.last_purchase_rate, 0),
+                NullIf(item.valuation_rate, 0),
+                0,
+            ).as_("cost"),
+        )
+        .where((item.disabled == 0) & (item.is_stock_item == 1))
+        .where((item.has_variants == 0) & (item.has_batch_no == 0))
+        .where(item.has_serial_no == 0)
+        .orderby(item.item_name)
+    )
+    if what == "count":
+        if group:
+            query = query.where(item.item_group == group)
+        else:
+            query = query.where(stock.name.isnotnull())
+        return query.limit(500).run(as_dict=True)
+    text = f"%{txt or ''}%"
+    query = query.where(item.name.like(text) | item.item_name.like(text))
+    return query.limit(15).run(as_dict=True)
+
+
 @frappe.whitelist(methods=["GET"])
 def lookup(what=None, outlet=None, txt=None, group=None):
     """Data for the /restaurant-stock page. Read only."""
@@ -78,54 +150,16 @@ def lookup(what=None, outlet=None, txt=None, group=None):
                 "UOM", filters={"enabled": 1}, pluck="name", order_by="name"
             ),
             "groups": groups,
-            "modes": frappe.db.sql(
-                """select m.name, a.company from `tabMode of Payment` m join `tabMode of Payment Account` a on a.parent = m.name
-                where m.enabled = 1 and ifnull(a.default_account, '') != '' order by m.name""",
-                as_dict=True,
-            ),
+            "modes": get_payment_modes(),
         }
     else:
         outlet = frappe.get_doc("Restaurant names", outlet)
         check_company(access, outlet.company)
         store = outlet.av_store_warehouse
         if what == "recent":
-            out = frappe.db.sql(
-                """select * from (
-                select 'Purchase Invoice' doctype, name, 'Bought' kind, docstatus, creation, grand_total value from `tabPurchase Invoice` where av_outlet = %(o)s
-                union all select 'Stock Entry', name, if(purpose = 'Material Issue', 'Lost', 'Found'), docstatus, creation, abs(value_difference) from `tabStock Entry` where av_outlet = %(o)s
-                union all select 'Stock Reconciliation', name, 'Counted', docstatus, creation, difference_amount from `tabStock Reconciliation` where av_outlet = %(o)s
-                ) x where docstatus < 2 order by creation desc limit 10""",
-                {"o": outlet.name},
-                as_dict=True,
-            )
+            out = get_recent(outlet.name)
         else:
-            cond = "i.disabled = 0 and i.is_stock_item = 1 and i.has_variants = 0 and i.has_batch_no = 0 and i.has_serial_no = 0"
-            args = {
-                "w": store,
-                "t": "%" + (txt or "") + "%",
-                "g": group or "",
-            }
-            if what == "count":
-                cond = cond + (
-                    " and i.item_group = %(g)s"
-                    if args["g"]
-                    else " and b.name is not null"
-                )
-                limit = "500"
-            else:
-                cond = cond + " and (i.name like %(t)s or i.item_name like %(t)s)"
-                limit = "15"
-            out = frappe.db.sql(
-                """select i.name code, i.item_name, i.item_group, i.stock_uom uom, ifnull(b.actual_qty, 0) qty,
-                coalesce(nullif(b.valuation_rate, 0), nullif(i.last_purchase_rate, 0), nullif(i.valuation_rate, 0), 0) cost
-                from `tabItem` i left join `tabBin` b on b.item_code = i.name and b.warehouse = %(w)s
-                where """
-                + cond
-                + " order by i.item_name limit "
-                + limit,
-                args,
-                as_dict=True,
-            )
+            out = get_items(store, what, txt, group)
             for r in out:
                 r["uoms"] = frappe.get_all(
                     "UOM Conversion Detail",

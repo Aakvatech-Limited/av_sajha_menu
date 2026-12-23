@@ -1,6 +1,7 @@
 import json
 
 import frappe
+from frappe.query_builder.functions import Count, IfNull, Max, Sum
 from frappe.utils import cint, flt
 
 
@@ -17,6 +18,123 @@ def check_setup_access():
 def fiscal_device_field():
     """The POS Profile fiscal device field, which only sites with CSF TZ have."""
     return frappe.get_meta("POS Profile").get_field("electronic_fiscal_device")
+
+
+def get_tax_templates():
+    template = frappe.qb.DocType("Item Tax Template")
+    detail = frappe.qb.DocType("Item Tax Template Detail")
+    return (
+        frappe.qb.from_(template)
+        .left_join(detail)
+        .on(detail.parent == template.name)
+        .select(
+            template.name, template.company, IfNull(Sum(detail.tax_rate), 0).as_("rate")
+        )
+        .where(template.disabled == 0)
+        .groupby(template.name, template.company)
+        .orderby(template.name)
+        .run(as_dict=True)
+    )
+
+
+def get_payment_modes():
+    """Enabled payment methods with the companies they have an account for."""
+    mode = frappe.qb.DocType("Mode of Payment")
+    account = frappe.qb.DocType("Mode of Payment Account")
+    return (
+        frappe.qb.from_(mode)
+        .join(account)
+        .on(account.parent == mode.name)
+        .select(mode.name, account.company)
+        .where((mode.enabled == 1) & (IfNull(account.default_account, "") != ""))
+        .orderby(mode.name)
+        .run(as_dict=True)
+    )
+
+
+def get_sections():
+    section = frappe.qb.DocType("Super Sub Category")
+    child = frappe.qb.DocType("Super Sub Category Child")
+    return (
+        frappe.qb.from_(section)
+        .left_join(child)
+        .on((child.ssc_name == section.name) & (child.parenttype == "Sub Category"))
+        .select(section.name, section.company, Max(child.parent).as_("parent"))
+        .groupby(section.name, section.company)
+        .orderby(section.name)
+        .run(as_dict=True)
+    )
+
+
+def get_staff(outlet):
+    waiter = frappe.qb.DocType("Waiter Profile")
+    user = frappe.qb.DocType("User")
+    table = frappe.qb.DocType("Assigned Tables")
+    return (
+        frappe.qb.from_(waiter)
+        .left_join(user)
+        .on(user.name == waiter.waiter)
+        .left_join(table)
+        .on(table.parent == waiter.name)
+        .select(
+            waiter.name,
+            waiter.pos_profile,
+            user.full_name,
+            Count(table.name).as_("tables"),
+        )
+        .where(waiter.outlet == outlet)
+        .groupby(waiter.name, waiter.pos_profile, user.full_name)
+        .orderby(waiter.name)
+        .run(as_dict=True)
+    )
+
+
+def get_menu_items(outlet):
+    """Every dish on a restaurant's menu, in menu order."""
+    menu = frappe.qb.DocType("Menu Child")
+    item = frappe.qb.DocType("Sub Category Items")
+    return (
+        frappe.qb.from_(menu)
+        .join(item)
+        .on((item.parent == menu.item_category) & (item.parenttype == "Item Category"))
+        .select(
+            menu.item_category,
+            item.item_code,
+            item.item_name,
+            item.display_name,
+            item.rate,
+            item.tax,
+            item.price_list,
+        )
+        .where((menu.parent == outlet) & (menu.parenttype == "Restaurant names"))
+        .orderby(menu.idx)
+        .orderby(item.idx)
+        .run(as_dict=True)
+    )
+
+
+def get_menu(outlet):
+    rows = get_menu_items(outlet)
+    sections = {}
+    for link in frappe.get_all(
+        "Item Category Child",
+        filters={"item_category": ["in", {row.item_category for row in rows}]},
+        fields=["item_category", "parent"],
+        order_by="parent asc",
+    ):
+        sections[link.item_category] = link.parent
+    return [
+        {
+            "item_category": row.item_category,
+            "item_code": row.item_code,
+            "dish": row.display_name or row.item_name,
+            "rate": row.rate,
+            "tax": row.tax,
+            "price_list": row.price_list,
+            "section": sections.get(row.item_category),
+        }
+        for row in rows
+    ]
 
 
 @frappe.whitelist(methods=["GET"])
@@ -53,24 +171,9 @@ def get_context(outlet=None):
         "devices": frappe.get_all("Electronic Fiscal Device", pluck="name")
         if fiscal_device_field()
         else [],
-        "taxes": frappe.db.sql(
-            """select t.name, t.company, ifnull(sum(d.tax_rate), 0) rate from `tabItem Tax Template` t
-            left join `tabItem Tax Template Detail` d on d.parent = t.name
-            where t.disabled = 0 group by t.name, t.company order by t.name""",
-            as_dict=True,
-        ),
-        "modes": frappe.db.sql(
-            """select m.name, a.company from `tabMode of Payment` m
-            join `tabMode of Payment Account` a on a.parent = m.name
-            where m.enabled = 1 and ifnull(a.default_account, '') != '' order by m.name""",
-            as_dict=True,
-        ),
-        "sections": frappe.db.sql(
-            """select s.name, s.company, max(c.parent) parent from `tabSuper Sub Category` s
-            left join `tabSuper Sub Category Child` c on c.ssc_name = s.name and c.parenttype = 'Sub Category'
-            group by s.name, s.company order by s.name""",
-            as_dict=True,
-        ),
+        "taxes": get_tax_templates(),
+        "modes": get_payment_modes(),
+        "sections": get_sections(),
         "subs": frappe.get_all(
             "Sub Category", fields=["name", "company"], order_by="name"
         ),
@@ -123,20 +226,8 @@ def get_context(outlet=None):
                 pluck="name",
                 order_by="name",
             ),
-            "staff": frappe.db.sql(
-                """select w.name, w.pos_profile, u.full_name, (select count(*) from `tabAssigned Tables` t where t.parent = w.name) tables
-                from `tabWaiter Profile` w left join `tabUser` u on u.name = w.waiter where w.outlet = %s order by w.name""",
-                outlet,
-                as_dict=True,
-            ),
-            "menu": frappe.db.sql(
-                """select m.item_category, i.item_code, ifnull(nullif(i.display_name, ''), i.item_name) dish, i.rate, i.tax, i.price_list,
-                (select max(c.parent) from `tabItem Category Child` c where c.item_category = m.item_category) section
-                from `tabMenu Child` m join `tabSub Category Items` i on i.parent = m.item_category and i.parenttype = 'Item Category'
-                where m.parent = %s and m.parenttype = 'Restaurant names' order by m.idx, i.idx""",
-                outlet,
-                as_dict=True,
-            ),
+            "staff": get_staff(outlet),
+            "menu": get_menu(outlet),
         }
     return out
 
@@ -295,13 +386,7 @@ def save_menu(payload):
             ]
         )
 
-    menu_rows = frappe.db.sql(
-        """select m.item_category, i.item_code, i.item_name, i.display_name, i.rate, i.tax, i.price_list
-        from `tabMenu Child` m join `tabSub Category Items` i on i.parent = m.item_category and i.parenttype = 'Item Category'
-        where m.parent = %s and m.parenttype = 'Restaurant names'""",
-        outlet.name,
-        as_dict=True,
-    )
+    menu_rows = get_menu_items(outlet.name)
     on_menu = {}
     for r in menu_rows:
         for k in [r.item_code, r.item_name, r.display_name]:
@@ -398,21 +483,25 @@ def save_menu(payload):
             if used and a["old_price"] != flt(price, 2):
                 w.append("New price also applies to " + ", ".join(used))
         elif exists:
-            cat = frappe.db.sql(
-                """select i.parent from `tabSub Category Items` i join `tabItem Category` c on c.name = i.parent
-                where i.item_code = %s and i.parenttype = 'Item Category' and c.company = %s limit 1""",
-                (exists, company),
+            parents = frappe.get_all(
+                "Sub Category Items",
+                filters={"item_code": exists, "parenttype": "Item Category"},
+                pluck="parent",
             )
-            owner = frappe.db.sql(
-                "select company from `tabItem Default` where parent = %s and parenttype = 'Item'",
-                exists,
+            cat = frappe.db.get_value(
+                "Item Category", {"name": ["in", parents], "company": company}, "name"
             )
-            same_company = not owner or company in [o[0] for o in owner]
-            a["can_share"] = 1 if cat and same_company and others(cat[0][0]) else 0
+            owner = frappe.get_all(
+                "Item Default",
+                filters={"parent": exists, "parenttype": "Item"},
+                pluck="company",
+            )
+            same_company = not owner or company in owner
+            a["can_share"] = 1 if cat and same_company and others(cat) else 0
             if a["can_share"] and row.get("mode") != "separate":
                 a["action"] = "share"
                 a["code"] = exists
-                a["category"] = cat[0][0]
+                a["category"] = cat
                 w.append("Uses the existing dish and keeps its current price")
             else:
                 a["action"] = "separate"
@@ -873,10 +962,14 @@ def save_team(payload):
         d = frappe.get_doc("POS Profile", profile)
         if email in [u.user for u in d.applicable_for_users]:
             return
-        taken = frappe.db.sql(
-            """select p.name from `tabPOS Profile User` u join `tabPOS Profile` p on p.name = u.parent
-            where u.user = %s and u.default = 1 and p.company = %s and p.disabled = 0 and p.name != %s""",
-            (email, outlet.company, profile),
+        defaults = frappe.get_all(
+            "POS Profile User",
+            filters={"user": email, "default": 1, "parent": ["!=", profile]},
+            pluck="parent",
+        )
+        taken = defaults and frappe.db.exists(
+            "POS Profile",
+            {"name": ["in", defaults], "company": outlet.company, "disabled": 0},
         )
         d.append("applicable_for_users", {"user": email, "default": 0 if taken else 1})
         d.save(ignore_permissions=True)
