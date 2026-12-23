@@ -22,10 +22,12 @@ doc_events["Web Page"] = {
 after_install = [
     "av_sajha_menu.offline_menu.ensure_menu_web_page",
     "av_sajha_menu.menu_setup.ensure_menu_setup_web_page",
+    "av_sajha_menu.restaurant_pages.ensure_restaurant_pages",
 ]
 after_migrate = [
     "av_sajha_menu.offline_menu.ensure_menu_web_page",
     "av_sajha_menu.menu_setup.ensure_menu_setup_web_page",
+    "av_sajha_menu.restaurant_pages.ensure_restaurant_pages",
 ]
 
 page_renderer = ["av_sajha_menu.offline_menu.RestaurantMenuPage"]

@@ -1,7 +1,7 @@
 {
  "name": "AV Sajha Menu",
  "module": "AV Sajha Menu",
- "modified": "2026-12-17 12:05:00.000000",
+ "modified": "2026-12-23 16:00:00.000000",
  "doctype": "Workspace",
  "label": "AV Sajha Menu",
  "title": "AV Sajha Menu",
@@ -37,9 +37,37 @@
    "label": "Menu Setup",
    "type": "URL",
    "url": "/menu-setup"
+  },
+  {
+   "label": "Restaurant Setup",
+   "type": "URL",
+   "url": "/restaurant-setup"
+  },
+  {
+   "label": "Restaurant Stock",
+   "type": "URL",
+   "url": "/restaurant-stock"
+  },
+  {
+   "label": "Daily Sales by Sub Category",
+   "type": "Report",
+   "link_to": "Daily Sales by Sub Category",
+   "report_ref_doctype": "Sales Invoice"
+  },
+  {
+   "label": "Item Periodic Sales Analysis",
+   "type": "Report",
+   "link_to": "Item Periodic Sales Analysis",
+   "report_ref_doctype": "Sales Invoice"
+  },
+  {
+   "label": "Item Group Wise Report",
+   "type": "Report",
+   "link_to": "Item Group Wise Report",
+   "report_ref_doctype": "Sales Invoice"
   }
  ],
- "content": "[{\"id\":\"menu-tree\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Product Hierarchy Tree\",\"col\":4}},{\"id\":\"menu-overview\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Menu Hierarchy Overview\",\"col\":4}},{\"id\":\"offline-restaurant-menu\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Offline Restaurant Menu\",\"col\":4}},{\"id\":\"menu-setup\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Menu Setup\",\"col\":4}},{\"id\":\"menu-products\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Menu Products\",\"col\":4}},{\"id\":\"menu-groups\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Menu Groups\",\"col\":4}},{\"id\":\"menu-levels\",\"type\":\"chart\",\"data\":{\"chart_name\":\"Menu Hierarchy by Level\",\"col\":12}}]",
+ "content": "[{\"id\":\"menu-tree\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Product Hierarchy Tree\",\"col\":4}},{\"id\":\"menu-overview\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Menu Hierarchy Overview\",\"col\":4}},{\"id\":\"offline-restaurant-menu\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Offline Restaurant Menu\",\"col\":4}},{\"id\":\"menu-setup\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Menu Setup\",\"col\":4}},{\"id\":\"restaurant-setup\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Restaurant Setup\",\"col\":4}},{\"id\":\"restaurant-stock\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Restaurant Stock\",\"col\":4}},{\"id\":\"daily-sales-by-sub-category\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Daily Sales by Sub Category\",\"col\":4}},{\"id\":\"item-periodic-sales-analysis\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Item Periodic Sales Analysis\",\"col\":4}},{\"id\":\"item-group-wise-report\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Item Group Wise Report\",\"col\":4}},{\"id\":\"menu-products\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Menu Products\",\"col\":4}},{\"id\":\"menu-groups\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Menu Groups\",\"col\":4}},{\"id\":\"menu-levels\",\"type\":\"chart\",\"data\":{\"chart_name\":\"Menu Hierarchy by Level\",\"col\":12}}]",
  "charts": [
   {
    "chart_name": "Menu Hierarchy by Level",
