@@ -80,3 +80,42 @@ The page shows a review of the planned changes before it saves. Steps run in ord
 The page needs the Sajha Menu DocTypes **Category**, **Sub Category**, **Super Sub Category**, **Item Category** and **Restaurant names**, and the Item fields `is_food_recipe` and `is_bom_recipe`. It writes these legacy records directly. When write-back is enabled, its saves are covered by the legacy write guard. To bring placements made here into the Product Hierarchy Tree, use **Preview Legacy Import**.
 
 To edit the page, open **Website → Web Page → Menu Setup**. The shipped HTML, CSS and JavaScript are in `av_sajha_menu/public/menu-setup/`. Install and migration create the record only when no Web Page uses the route `menu-setup`, so existing Desk edits are preserved. To restore the shipped version, delete the record and run `bench --site <site> migrate`.
+
+## Restaurant setup page
+
+The page is `https://<site>/restaurant-setup`, for **System Managers**. It takes a restaurant from nothing to its first order in five steps:
+
+1. **Restaurant:** company, store room, price list, floors, tables and printer IPs.
+2. **Menu:** type dishes or paste rows from Excel (dish, section, price, cost). **Check** reports problems without saving. Saving creates the Item, Item Price, optional recipe BOM and the Sajha Menu category chain.
+3. **Payments:** one POS Profile for the restaurant.
+4. **Team:** logins, roles, Waiter Profiles and table assignments. Setup must have a POS Profile first.
+5. **Opening stock:** a link to the stock page.
+
+Each step saves completely or not at all. A dish that another restaurant already sells is shared at its current price, unless **Make a separate dish** is chosen. Changing the price of a shared dish changes it for every restaurant that sells it, and **Check** warns about this.
+
+The menu step writes the Sajha Menu records directly. Use **Preview Legacy Import** to bring them into the Product Hierarchy Tree and the offline guest menu.
+
+The fiscal device is asked for only when the POS Profile has the `electronic_fiscal_device` field, which CSF TZ adds.
+
+## Restaurant stock page
+
+The page is `https://<site>/restaurant-stock`. It records stock for a restaurant's store room:
+
+| Choice | Document |
+| --- | --- |
+| I bought stock | Purchase Invoice with **Update Stock** |
+| I found stock | Stock Entry, Material Receipt |
+| I lost or wasted stock | Stock Entry, Material Issue |
+| I counted my stock | Stock Reconciliation |
+
+Documents are created with the user's own permissions, so a role also needs Create and Submit on the matching DocType. An entry above the restaurant's **Stock Approval Limit** stays in draft unless the user is a System Manager, Stock Manager or Accounts Manager. Users see only the companies allowed by their User Permissions and, on sites with CSF TZ, the **Company** on their User record.
+
+Both pages are created on install and migration, with the custom fields they need. An existing Web Page with the same route is left unchanged. The shipped files are in `av_sajha_menu/public/restaurant-setup/` and `av_sajha_menu/public/restaurant-stock/`. To restore a shipped page, delete its Web Page and run `bench --site <site> migrate`.
+
+## Sales reports
+
+- **Daily Sales by Sub Category:** quantity or amount by Sub Category, Super Sub Category and Item, with daily, weekly or monthly columns.
+- **Item Periodic Sales Analysis:** value or quantity per item, by week, month or quarter, with optional invoice detail.
+- **Item Group Wise Report:** invoices by Item Group with VAT, subtotals per currency and a payment filter. VAT is shared across an invoice's items in proportion to their net amount.
+
+These are standard reports. On a site that has a custom report with the same name, migration replaces it with this version, including its roles.
